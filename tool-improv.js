@@ -1226,7 +1226,7 @@ export function mountImprov(el, cfg = {}) {
     if (demo) { demo = null; status.textContent = statusIdle(); return; }
     if (rec.length >= 3) { lastRec = { notes: rec.slice(), presetId, bpm, pattern: patSel.value }; replayBtn.disabled = false; replayBtn.hidden = false; }
     const rh = takeNotes.filter(n => n.m >= split && n.b >= -0.25);
-    if (rh.length >= 3) { lastKeep = { notes: rh.map(({ m, b, d }) => ({ m, b: Math.max(0, b), d })), meter: P.meter, bpm, title: P.title, presetId }; keepBtn.hidden = false; keepBox.hidden = true; }
+    if (rh.length >= 3) { lastKeep = { notes: rh.map(({ m, b, d }) => ({ m, b: Math.max(0, b), d })), meter: P.meter, bpm, title: P.title, presetId }; keepBox.hidden = true; } // V11 : carnet de formules retiré, le bouton reste caché
     const elapsed = (performance.now() - perf0) / beatMs;
     if (wasPlaying && step) {
       // la dernière réponse n'a pas encore été jugée (arrêt pendant le jugement) : on la juge maintenant
@@ -1274,29 +1274,6 @@ export function mountImprov(el, cfg = {}) {
   };
 
   playBtn.addEventListener('click', () => (playing ? stop() : start()));
-  keepBtn.addEventListener('click', () => {
-    if (!lastKeep) return;
-    keepBox.hidden = !keepBox.hidden;
-    if (keepBox.hidden) return;
-    keepBox.innerHTML = '';
-    const M = lastKeep.meter;
-    const bars = [...new Set(lastKeep.notes.map(n => Math.floor(n.b / M)))].sort((a, b) => a - b);
-    const from = h('select', { 'aria-label': 'À partir de la mesure' }, ...bars.map(b => h('option', { value: b }, `dès la mesure ${b + 1}`)));
-    const len = h('select', { 'aria-label': 'Longueur' }, ...[1, 2, 3, 4].map(n => h('option', { value: n, selected: n === 2 }, `${n} mesure${n > 1 ? 's' : ''}`)));
-    const name = h('input', { type: 'text', maxlength: 40, placeholder: 'Un nom : « montée en arpège », « soupir »…', 'aria-label': 'Nom de la formule' });
-    const ok = h('button', { class: 'btn sm primary', type: 'button' }, 'Garder');
-    const msg = h('span', { class: 'small', 'aria-live': 'polite' });
-    ok.addEventListener('click', async () => {
-      const b0 = +from.value * M, b1 = b0 + +len.value * M;
-      const notes = lastKeep.notes.filter(n => n.b >= b0 - 0.25 && n.b < b1 - 0.25);
-      if (notes.length < 2) { msg.textContent = 'Trop peu de notes dans ces mesures.'; return; }
-      const { saveFormula } = await import('./tool-improfree.js');
-      saveFormula({ name: name.value.trim() || `${lastKeep.title}, mesure ${+from.value + 1}`, preset: lastKeep.presetId, title: lastKeep.title, bpm: lastKeep.bpm, meter: M, notes });
-      keepBox.innerHTML = '';
-      keepBox.append(h('p', { class: 'small mb-0' }, '✓ Rangée dans ton carnet de formules (', h('a', { href: '#/outils/impro' }, 'Improvisation'), ') : réécoute-la, puis retrouve-la de mémoire.'));
-    });
-    keepBox.append(h('div', { class: 'keep-form' }, from, len, name, ok), msg);
-  });
   replayBtn.addEventListener('click', () => {
     if (!lastRec) return;
     if (playing) stop();

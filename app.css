@@ -2180,3 +2180,25 @@ h3.lesson-group { font-size: 14px; font-weight: 650; color: var(--text-2); margi
 .cd-ask p { margin: 0 0 8px; }
 /* V10.2 : coup d'œil à deux mains et formules */
 .glance.gl-two .gl-staff { min-height: 210px; }
+
+/* ================================================================== */
+/* V11 « L'essentiel » : accueil à quatre entrées, onglets de la lecture */
+/* ================================================================== */
+[data-hub="quinze"] { --hc: #8a5a12; --ht: #f6ecda; }
+.home-tiles { margin-top: 16px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.home-tiles .dom-tile { padding: 16px 18px; }
+.home-tiles .dom-main b { font-size: 16.5px; }
+.home-tiles .dom-main small { font-size: 13px; }
+.page > .callout + .callout { margin-top: 10px; }
+.v11-tabs { grid-template-columns: repeat(2, 1fr); max-width: 520px; margin-top: 6px; }
+.lect-host > .w-loading { margin-top: 12px; }
+.gl-pick { margin: 0 0 10px; }
+.es-why-d { margin: 4px 0 8px; }
+.es-why-d > summary { font-size: 13.5px; }
+.impro-free > summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
+.impro-free[open] > summary { margin-bottom: 10px; }
+.sight-feat { margin-left: 8px; }
+@media (max-width: 720px) {
+  .home-tiles { grid-template-columns: 1fr; }
+  .home-tiles .dom-tile { flex-direction: row; align-items: center; }
+}

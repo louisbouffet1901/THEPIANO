@@ -357,23 +357,14 @@ defineWidget('ecoute', (el, cfg) => {
   return stop;
 });
 
-/* Partition et outils : code chargé à l'ouverture de la page qui les contient */
+/* Partition et outils : code chargé à l'ouverture de la page qui les contient (V11 : seuls ceux des pages gardées) */
 const withAbc = p => Promise.all([p, ensureAbcjs()]).then(([m]) => m);
 defineWidget('score', (el, cfg) => mountLazy(el, () => withAbc(import('./score-widget.js')).then(m => e => m.mountScore(e, cfg)), 'Chargement de la partition…'));
 defineWidget('quiz', (el, cfg) => mountLazy(el, () => withAbc(import('./tool-ear.js')).then(m => e => m.mountQuiz(e, cfg))));
-defineWidget('analyzer', (el, cfg) => mountLazy(el, () => import('./tool-analyzer.js').then(m => e => m.mountAnalyzer(e, cfg))));
 defineWidget('sight', (el, cfg) => mountLazy(el, () => withAbc(import('./tool-sight.js')).then(m => e => m.mountSight(e, cfg))));
 defineWidget('improv', (el, cfg) => mountLazy(el, () => import('./tool-improv.js').then(m => e => m.mountImprov(e, cfg))));
 defineWidget('paliers', (el, cfg) => mountLazy(el, () => import('./tool-paliers.js').then(m => e => m.mountPaliers(e, cfg))));
-defineWidget('earsong', (el, cfg) => mountLazy(el, () => withAbc(import('./tool-earplay.js')).then(m => e => m.mountEarSong(e, cfg))));
-defineWidget('voice', (el, cfg) => mountLazy(el, () => import('./voice.js').then(m => e => m.mountVoiceFinder(e, cfg))));
-defineWidget('plan', (el, cfg) => mountLazy(el, () => import('./piecemap.js').then(m => e => m.mountPlan(e, cfg))));
-defineWidget('section', (el, cfg) => mountLazy(el, () => import('./piecemap.js').then(m => e => m.mountSection(e, cfg))));
-defineWidget('piecehead', (el, cfg) => mountLazy(el, () => import('./piecemap.js').then(m => e => m.mountPieceHead(e, cfg))));
-defineWidget('planexos', (el, cfg) => mountLazy(el, () => import('./piecemap.js').then(m => e => m.mountPlanExercises(e, cfg))));
-defineWidget('filage', (el, cfg) => mountLazy(el, () => import('./piecemap.js').then(m => e => m.mountFilage(e, cfg))));
 defineWidget('metronome', (el, cfg) => mountLazy(el, () => import('./tool-metronome-ui.js').then(m => e => m.mountMetronome(e, cfg))));
-defineWidget('localscore', (el, cfg) => mountLazy(el, () => import('./local-scores.js').then(m => e => m.mountLocalScores(e, cfg))));
 defineWidget('staff', (el, cfg) => mountLazy(el, () => ensureAbcjs().then(() => e => {
   const frame = h('div', { class: 'w-frame staff-only' });
   if (cfg.title) frame.append(h('div', { class: 'w-head' }, h('span', { class: 'w-title' }, cfg.title)));
@@ -383,10 +374,6 @@ defineWidget('staff', (el, cfg) => mountLazy(el, () => ensureAbcjs().then(() => 
   window.ABCJS.renderAbc(host, cfg.abc, { responsive: 'resize', staffwidth: cfg.width || 520, scale: cfg.scale || 1.15, paddingtop: 2, paddingbottom: 2, paddingleft: 4, paddingright: 8, add_classes: true, format: { annotationfont: 'Inter 12' } });
   if (cfg.caption) e.append(h('div', { class: 'w-caption', html: cfg.caption }));
 })));
-defineWidget('check', (el, cfg) => mountLazy(el, () => withAbc(import('./tool-lesson.js')).then(m => e => m.mountCheck(e, cfg))));
-defineWidget('build', (el, cfg) => mountLazy(el, () => withAbc(import('./tool-lesson.js')).then(m => e => m.mountBuild(e, cfg))));
-defineWidget('clavier', (el, cfg) => mountLazy(el, () => import('./tool-auclavier.js').then(m => e => m.mountAuClavier(e, cfg))));
-defineWidget('spot', (el, cfg) => mountLazy(el, () => withAbc(Promise.all([import('./tool-lesson.js'), import('./score.js')])).then(([m, sc]) => e => m.mountSpot(e, cfg, sc.Score)), 'Chargement de la partition…'));
 defineWidget('rhythm', (el, cfg) => mountLazy(el, () => withAbc(import('./tool-rhythm.js')).then(m => e => (cfg.mode === 'dictation' ? m.mountDictation(e, cfg) : m.mountRhythm(e, cfg)))));
 
 /* « À apprendre par cœur » (V6.1) : une case par leçon de théorie, en tête de la leçon et dans « En cours de maîtrise » */

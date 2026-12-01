@@ -1,4 +1,4 @@
-// « Tes 15 minutes » (V9) : la page et la carte d'accueil.
+// « Tes 15 minutes » (V9 ; allégées en V11 : plus de pièce de lecture ni de question de la semaine) : la page.
 // Un seul bouton, trois blocs de 5 minutes qui s'enchaînent, sur le matériel du cycle (quinze.js) :
 // A. rythme à deux mains (tool-rhythm.js, mountRhythmHands) ; B. réflexes de théorie, accords dans la tonalité, puis un
 // extrait de même armure (tool-reflexes.js, tool-sight.js) ; C. l'échelle de coordination (tool-echelle.js).
@@ -13,7 +13,6 @@ import * as Q from './quinze.js';
 
 const IDLE_MS = 60 * 1000;
 const SAVE_MS = 10 * 1000;
-const PIECE = { title: 'Satie, Gymnopédie n° 1', url: 'https://imslp.org/wiki/3_Gymnop%C3%A9dies_(Satie,_Erik)' };
 
 const TODO = {
   A: cyc => `La main gauche tient le temps sur une touche grave, puis joue sa formule (${cyc.formulaText}) ; la main droite tape le rythme écrit sur une touche aiguë. Aux premiers passages, dis « 1 e et a ».`,
@@ -29,7 +28,7 @@ const WHY = {
   B: [
     'Tu comprends la théorie ; il reste à l’avoir sous les doigts. Relire donne l’impression de savoir ; ce qui installe une notion, c’est de devoir la retrouver, vite (Karpicke, Butler et Roediger, 2009). D’où des réponses chronométrées, au clavier.',
     'Chez les pianistes, reconnaître les accords d’un coup d’œil est la mesure la plus liée à la lecture à vue (Waters, Townsend et Underwood, 1998). On les lit dans une tonalité, avec l’armure, pour anticiper ce qui vient ; leur degré s’affiche après chaque réponse.',
-    'L’extrait, de même armure, met les deux en pratique. Un jour sur trois, ta pièce de lecture remplace l’extrait : une pièce plus facile que tes morceaux, apprise sur la partition.',
+    'L’extrait, de même armure, met les deux en pratique.',
     'Une question sur cinq est d’oreille : l’accord de la tonique, puis une note à rejouer. Jouer d’oreille nourrit l’improvisation et la lecture, par la coordination entre l’oreille et la main (McPherson). On commence par les notes de l’accord (1, 5, 3) ; une note s’ajoute quand 8 des 10 dernières réponses sont justes.',
   ],
   C: [
@@ -192,9 +191,8 @@ export function mountQuinze(el) {
     } else if (p.allDone) {
       const box = h('div', { class: 'callout key qz-fin' }, h('div', { class: 'c-title' }, 'Tes 15 minutes sont faites'),
         h('p', { class: 'small' }, `Rythme, accords et improvisation, en ${Q.keyLabel(p.key)}. Le reste du temps est à toi : place à tes morceaux.`),
-        h('div', { class: 'btn-row' }, h('a', { class: 'btn primary', href: '#/pieces' }, 'Tes pièces'), h('a', { class: 'btn', href: '#/' }, 'Accueil')));
+        h('div', { class: 'btn-row' }, h('a', { class: 'btn', href: '#/' }, 'Accueil')));
       after.append(box);
-      if (Q.whereDue()) after.append(whereCard(p.cyc));
     }
   };
 
@@ -209,8 +207,7 @@ export function mountQuinze(el) {
     cleanup = null;
     host.replaceChildren(h('p', { class: 'small muted' }, 'Chargement…'));
     todo.textContent = TODO[id](p.cyc);
-    why.replaceChildren(h('summary', {}, 'Pourquoi ?'), h('div', { class: 'more-body' }, ...WHY[id].map(t => h('p', { class: 'small' }, t)),
-      ...(id === 'A' ? [h('p', { class: 'small' }, 'Pour reconnaître les cellules d’un coup d’œil : ', h('a', { href: '#/theorie/defis/cellules' }, 'le Défi éclair des cellules'), ' (une minute, même loin du piano).')] : [])));
+    why.replaceChildren(h('summary', {}, 'Pourquoi ?'), h('div', { class: 'more-body' }, ...WHY[id].map(t => h('p', { class: 'small' }, t))));
     why.open = false;
     renderSteps(); buildTimer(); renderAfter();
     try {
@@ -254,11 +251,10 @@ export function mountQuinze(el) {
 /* ------------------------------------------------------------------ */
 function mountBlockB(el, p, still) {
   const key = p.key;
-  const pieceDay = p.idx % 3 === 0;
   const SUB = [
     { id: 'reflexes', label: 'Réflexes', sub: '1 min' },
     { id: 'accords', label: 'Accords', sub: '1 min' },
-    { id: 'lire', label: pieceDay ? 'Ta pièce' : 'Un extrait', sub: '3 min' },
+    { id: 'lire', label: 'Un extrait', sub: '3 min' },
   ];
   let step = Math.min(2, p.t.bStep || 0), un = null, g = 0;
   const bar = h('div', { class: 'qz-sub', role: 'group', 'aria-label': 'Les trois temps du bloc B' });
@@ -310,11 +306,6 @@ function mountBlockB(el, p, still) {
           offerNext(i);
         } });
       offerNext(-1);
-    } else if (pieceDay && s.id === 'lire') {
-      box.append(pieceCard(key, () => mark('lire', 'pièce lue')));
-      const alt = h('button', { class: 'btn ghost sm', type: 'button' }, 'Plutôt un extrait aujourd’hui');
-      alt.addEventListener('click', () => { box.replaceChildren(); mountExtract(); alt.remove(); });
-      next.append(alt);
     } else mountExtract();
     async function mountExtract() {
       const [m, r] = await Promise.all([import('./tool-sight.js'), import('./tool-reflexes.js'), ensureAbcjs()]);
@@ -329,24 +320,6 @@ function mountBlockB(el, p, still) {
   go(step);
   return () => { g++; try { un?.(); } catch (e) { /* */ } };
 }
-/** La pièce de lecture (un jour sur trois) : le protocole de déchiffrage, la partition sur IMSLP. */
-function pieceCard(key, onDone) {
-  const done = h('button', { class: 'btn primary sm', type: 'button' }, 'J’ai lu ma pièce aujourd’hui');
-  done.addEventListener('click', () => { onDone(); done.disabled = true; done.textContent = '✓ Notée pour aujourd’hui'; });
-  return h('div', { class: 'card qz-piece' },
-    h('div', { class: 'card-top' }, h('span', { class: 'eyebrow' }, 'Ta pièce de lecture'), h('span', { class: 'small' }, 'un jour sur trois')),
-    h('h3', {}, PIECE.title),
-    h('p', { class: 'small' }, 'Plus facile que tes morceaux, apprise sur la partition, sans chercher à la savoir par cœur. Partition libre de droits : ',
-      h('a', { href: PIECE.url, target: '_blank', rel: 'noopener' }, 'IMSLP'), '.'),
-    h('p', { class: 'small mb-0' }, h('b', {}, 'Avant chaque nouvelle section (2 minutes) :')),
-    h('ol', { class: 'small qz-proto' },
-      h('li', {}, 'la tonalité : l’armure, le premier et le dernier accord ;'),
-      h('li', {}, 'les accords de la main gauche, nommés sur quatre mesures (leur degré : I, IV, V7…) ;'),
-      h('li', {}, 'ce qui se répète, et ce qui change ;'),
-      h('li', {}, 'puis joue lentement, mains ensemble, sans t’arrêter.')),
-    h('div', { class: 'btn-row' }, done));
-}
-
 /* ------------------------------------------------------------------ */
 /* Bloc C : le pont avec tes morceaux (facultatif, replié)              */
 /* ------------------------------------------------------------------ */
@@ -366,44 +339,4 @@ function mountBridge(el) {
     un = m.mountImprov(host, { presets: ['nocturne-op55', 'romance-mi'], preset: 'nocturne-op55', lh: 'moi', title: 'Improvise sur ta main gauche' }) || (() => {});
   });
   return () => { try { un?.(); } catch (e) { /* */ } };
-}
-
-/* ------------------------------------------------------------------ */
-/* La question de la semaine (facultative)                              */
-/* ------------------------------------------------------------------ */
-function whereCard(cyc) {
-  const PLACES = ['ta pièce', 'la lecture', 'l’improvisation', 'ailleurs'];
-  const picked = new Set();
-  const txt = h('input', { type: 'text', class: 'qz-where-txt', placeholder: 'Une ligne, si tu veux (où, dans quelle mesure…)', 'aria-label': 'Où, en une ligne' });
-  const save = h('button', { class: 'btn sm', type: 'button' }, 'Noter');
-  const skip = h('button', { class: 'btn ghost sm', type: 'button' }, 'Pas cette semaine');
-  const chips = h('div', { class: 'lvl-chips qz-where-chips' }, ...PLACES.map(pl => {
-    const b = h('button', { type: 'button', class: 'lvl-chip' }, pl);
-    b.addEventListener('click', () => { if (picked.has(pl)) picked.delete(pl); else picked.add(pl); b.classList.toggle('on', picked.has(pl)); });
-    return b;
-  }));
-  const box = h('div', { class: 'card qz-where' }, h('div', { class: 'card-top' }, h('span', { class: 'eyebrow' }, 'Question de la semaine'), h('span', { class: 'small' }, 'facultative')),
-    h('p', {}, `Où as-tu retrouvé ${cyc.notion} cette semaine ?`), chips, txt, h('div', { class: 'btn-row' }, save, skip));
-  const close = msg => { box.replaceChildren(h('p', { class: 'small mb-0' }, msg)); };
-  save.addEventListener('click', () => { Q.saveWhere({ notion: cyc.notion, where: [...picked], text: txt.value.trim() }); close('C’est noté : tes réponses sont dans « Le cycle, en chiffres », en haut de la page.'); });
-  skip.addEventListener('click', () => { Q.saveWhere({ notion: cyc.notion, where: [], text: '', skipped: true }); close('D’accord : la question reviendra la semaine prochaine.'); });
-  return box;
-}
-
-/* ------------------------------------------------------------------ */
-/* La carte d'accueil                                                   */
-/* ------------------------------------------------------------------ */
-export function mountQuinzeCard(el) {
-  const p = Q.plan();
-  const label = p.allDone ? '✓ Fait aujourd’hui : place à tes morceaux' : p.total > 0 ? `Continuer : bloc ${Q.nextBlock(p)}` : 'Commencer';
-  const card = h('a', { class: 'card qz-card' + (p.allDone ? ' done' : ''), href: '#/quinze' },
-    h('div', { class: 'card-top' }, h('span', { class: 'eyebrow' }, 'Tes 15 minutes'), h('span', { class: 'small' }, `Cycle ${p.c.n} · jour ${Math.min(p.idx, Q.CYCLE_DAYS)} sur ${Q.CYCLE_DAYS}`)),
-    h('h3', {}, `${p.cyc.title} · ${Q.keyLabel(p.key)}`),
-    h('p', { class: 'small qz-card-sub' }, 'Avant tes morceaux : rythme à deux mains, accords, improvisation à deux mains. Cinq minutes chacun.'),
-    h('div', { class: 'qz-mini' }, ...Q.BLOCKS.map(b => h('span', { class: 'qz-pill' + (p.done[b.id] ? ' done' : p.t.ms[b.id] > 0 ? ' part' : '') },
-      h('b', {}, p.done[b.id] ? '✓' : b.id), ` ${b.short}`))),
-    h('span', { class: 'btn ' + (p.allDone ? 'ghost' : 'primary') + ' qz-go' }, label));
-  if (p.finished && !p.allDone) card.querySelector('.qz-card-sub').textContent = `Cycle ${p.c.n} terminé : regarde son bilan, puis passe au suivant (ou reste quelques jours).`;
-  el.append(card);
-  return () => card.remove();
 }

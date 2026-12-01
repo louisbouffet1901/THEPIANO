@@ -55,17 +55,8 @@ export function mountScore(el, cfg) {
   const rangeQ = () => (range ? [bars.barStart(range[0]), range[1] >= measures[measures.length - 1] ? score.totalQ + 1 : bars.barStart(range[1] + 1)] : null);
   const pid = cfg.passage || passageKey(cfg.abc);
   const piece = cfg.piece || pieceOf(cfg.abc);
-  // V7 : travail sur une pièce → les sections de la carte touchées sont « travaillées aujourd'hui », et le journal
-  // d'activité note la pièce phare du niveau en cours (ou « Autres pièces » pour les autres).
-  const notePiece = () => {
-    if (!piece) return;
-    const m0 = range ? range[0] : measures[0], m1 = range ? range[1] : measures[measures.length - 1];
-    Promise.all([import('./piecemap.js'), import('./content-index.js')]).then(([pm, ci]) => {
-      const val = store.get('validation') || {};
-      const L = ci.LEVELS.find(l => !l.locked && !(l.validation.length && l.validation.every(c => (val[`${l.id}:${c.id}`] ?? 0) >= 2)));
-      pm.touchRange(piece, m0, m1, L && L.piece !== piece ? 'autres' : 'piece');
-    }).catch(() => {});
-  };
+  // V11 : les pièces et leur carte sont retirées ; plus rien à noter quand on travaille un extrait
+  const notePiece = () => {};
 
   const foot = h('div', { class: 'w-foot' });
   const ctrl = h('div', { class: 'score-ctrl' });

@@ -114,7 +114,7 @@ export function mountPaliers(el, cfg) {
     head.append(
       h('div', { class: 'card-top' }, h('span', { class: 'eyebrow' }, cur >= 0 ? `Exercice ${cur + 1} sur ${steps.length} : ${steps[cur].title}` : 'Tous les exercices sont validés'), h('span', { class: 'small' }, `${done}/${steps.length} validé${done > 1 ? 's' : ''}`)),
       h('div', { class: 'progress' }, h('i', { style: { width: `${done / steps.length * 100}%` } })),
-      h('p', { class: 'small mb-0' }, 'Chaque exercice ajoute une seule difficulté. Joue, puis arrête : l’appli vérifie ta prise. Un exercice est validé quand tu le réussis deux jours différents.'));
+      h('p', { class: 'small mb-0' }, 'Joue, puis arrête : l’appli vérifie ta prise. Un exercice est validé quand tu le réussis deux jours différents.'));
     const sum = saveSummary(lesson, title, steps);
     if (!sum.cur && sum.cur !== 0 && sum.mastered === steps.length && !store.isDone(lesson)) {
       store.setDone(lesson, true);
@@ -134,7 +134,8 @@ export function mountPaliers(el, cfg) {
     const btn = h('button', { type: 'button', class: 'es-head', 'aria-expanded': 'false' }, num, h('span', { class: 'es-title' }, s.title), stat);
     const body = h('div', { class: 'es-body', hidden: true });
     body.append(h('p', { class: 'pal-what', html: s.what }));
-    if (s.why) body.append(h('p', { class: 'es-why small', html: `<b>Pourquoi.</b> ${s.why}` }));
+    // V11 : le « pourquoi » se replie (moins à lire avant de jouer)
+    if (s.why) body.append(h('details', { class: 'more es-why-d' }, h('summary', {}, 'Pourquoi ?'), h('div', { class: 'more-body small', html: s.why })));
     if (s.tip) body.append(h('p', { class: 'small pal-tip', html: `<b>Astuce.</b> ${s.tip}` }));
     if (s.gold === 'memo') body.append(h('p', { class: 'small pal-tip pal-memo', html: '<b>De mémoire.</b> L’or est caché : « Écouter le squelette » te le fait entendre, chante-le, puis joue-le. « Voir l’or » le montre si tu bloques ; après un échec, il revient pour la prise suivante.' }));
     const crit = (s.checks || []).map(describeCheck).filter(Boolean);

@@ -30,7 +30,7 @@ export const CHAPTER = {
   degre: { id: 'n1-th-fonctions', title: 'Degrés et fonctions' },
   cadence: { id: 'n1-th-cadences', title: 'Les cadences' },
   accord: { id: 'n1-th-renv', title: 'Renversements et chiffrage' },
-  oreille: { id: 'trouve-la-note', href: '#/outils/oreille', title: 'Trouve la note' },
+  oreille: null, // V11 : l'onglet Oreille est retiré
 };
 
 /* ------------------------------------------------------------------ */
@@ -455,7 +455,7 @@ export function mountReflexes(el, { mode = 'reflexes', key, cycleN = 1, maxAcc =
     if (prev) results.append(h('p', { class: 'small' }, isChords ? `La fois d’avant : ${prev.npm} par minute.` : `La fois d’avant : ${prev.ok} justes, ${prev.avgMs ? (prev.avgMs / 1000).toFixed(1).replace('.', ',') + ' s en moyenne' : ''}.`));
     // après une erreur seulement : le chapitre à relire (plus tard, pas maintenant)
     const ch = [...session.missed].map(t => CHAPTER[t]).filter(Boolean).filter((c, i, a) => a.findIndex(x => x.id === c.id) === i);
-    if (ch.length) results.append(h('p', { class: 'small rf-chap' }, 'À revoir plus tard, pour ce qui t’a trompé : ', ...ch.flatMap((c, i) => [i ? ' ; ' : '', h('a', { href: c.href || `#/lecon/${c.id}` }, c.title)]), '.'));
+    if (ch.length) results.append(h('p', { class: 'small rf-chap' }, 'La fiche à relire, pour ce qui t’a trompé : ', ...ch.flatMap((c, i) => [i ? ' ; ' : '', h('a', { href: c.href || `#/theorie/${c.id}` }, c.title)]), '.'));
     results.hidden = false;
     onFinish?.({ mode, npm, acc, avgMs, ok: session.ok });
   };

@@ -334,7 +334,7 @@ export function mountGlance(el, opts = {}) {
       seg.append(b);
     }
     modeBox.append(h('label', { class: 'field inline' }, 'Sans piano', seg),
-      h('p', { class: 'small muted' }, 'Sans piano, ça entraîne l’œil ; l’étape se valide au piano.'));
+      h('p', { class: 'small muted' }, opts.noPath ? 'Sans piano, ça entraîne l’œil ; au piano, la main apprend la forme en même temps.' : 'Sans piano, ça entraîne l’œil ; l’étape se valide au piano.'));
   };
 
   /* ---------- pendant la minute ---------- */
@@ -532,17 +532,19 @@ export function mountGlance(el, opts = {}) {
       h('div', { class: 'stat' }, h('div', { class: 'l' }, 'Ton coup d’œil'), h('div', { class: 'v' }, res.thr ? `${res.thr} ms` : '—')),
       h('div', { class: 'stat' }, h('div', { class: 'l' }, 'Justesse'), h('div', { class: 'v' }, fmtPct(res.acc))),
       h('div', { class: 'stat' }, h('div', { class: 'l' }, 'Justes par minute'), h('div', { class: 'v' }, String(res.npm)))));
-    const S2 = S || (what === 'intervals' ? stageById('intervalles') : what === 'chords' ? stageById('accords') : stageById('deuxmains'));
+    // V11 (opts.noPath) : plus de parcours, donc ni critère ni étape ; la zone visée reste sur la courbe
+    const S2 = opts.noPath ? null : S || (what === 'intervals' ? stageById('intervalles') : what === 'chords' ? stageById('accords') : stageById('deuxmains'));
     const goal = S2 && S2.crit ? S2.crit[0] : null;
     const lines = [];
-    lines.push(`Ton coup d’œil, c’est le temps d’affichage auquel tu réussis environ 85 % des formes${res.n < MIN_ITEMS ? ` (estimation fragile : ${res.n} réponses ; il en faut ${MIN_ITEMS} pour qu’une minute compte)` : ''}.`);
+    lines.push(`Ton coup d’œil, c’est le temps d’affichage auquel tu réussis environ 85 % des formes${res.n < MIN_ITEMS ? (opts.noPath ? ` (estimation fragile : ${res.n} réponses)` : ` (estimation fragile : ${res.n} réponses ; il en faut ${MIN_ITEMS} pour qu’une minute compte)`) : ''}.`);
+    if (opts.noPath) lines.push(`Repère : ${THR[what]} ms ou moins, au piano.`);
     if (goal) {
       const reached = goal.test({ ...res, at: Date.now() });
       lines.push(reached ? `Critère de l’étape atteint aujourd’hui (${esc(goal.text)}).`
         : res.input !== 'midi' ? 'Sans piano, la minute entraîne l’œil ; le critère de l’étape se compte au piano.'
           : `Critère de l’étape : ${esc(goal.text)}.`);
     }
-    if (validated.length) lines.push(`<b>Étape validée : ${validated.map(id => esc(stageById(id).title.toLowerCase())).join(', ')}.</b>`);
+    if (validated.length && !opts.noPath) lines.push(`<b>Étape validée : ${validated.map(id => esc(stageById(id).title.toLowerCase())).join(', ')}.</b>`);
     results.append(h('p', { class: 'small', html: lines.join(' ') }));
     const why = Object.entries(res.why || {}).sort((a, b) => b[1] - a[1]).slice(0, 2);
     if (why.length) {
@@ -553,7 +555,7 @@ export function mountGlance(el, opts = {}) {
     if (slow.length) results.append(h('p', { class: 'small muted' }, 'Ratées : ', h('b', {}, slow.map(([k]) => catLabel(k)).join(' ; ')), ' : elles reviendront plus souvent.'));
     const days = dailyMetrics(30).filter(d => d[what] != null);
     if (days.length >= 2) {
-      results.append(lineChart({ values: days.map(d => d[what]), tips: days.map(d => `${d.day.split('-').reverse().join('/')} : ${d[what]} ms`), title: 'Ton coup d’œil, jour par jour (ms, plus bas = plus rapide)', yMin: 0, band: goal ? [0, THR[what]] : null }));
+      results.append(lineChart({ values: days.map(d => d[what]), tips: days.map(d => `${d.day.split('-').reverse().join('/')} : ${d[what]} ms`), title: 'Ton coup d’œil, jour par jour (ms, plus bas = plus rapide)', yMin: 0, band: goal || opts.noPath ? [0, THR[what]] : null }));
     }
     results.hidden = false;
     renderIdle();

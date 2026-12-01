@@ -243,6 +243,15 @@ export function mountSight(el, cfg = {}) {
   const sel = h('select', { class: 'sight-level', 'aria-label': 'Niveau de lecture' }, ...choices.map(id => h('option', { value: id, selected: id === lv }, LEVELS[id].title)));
   const head = h('div', { class: 'w-head' }, h('span', { class: 'w-title' }, cfg.title || 'Lecture à vue'));
   if (choices.length > 1) head.append(sel);
+  // V11 : le choix « avec des sauts » / « avec des accords » (index des extraits de la V10.2), retenu entre les visites
+  let featSel = null;
+  if (cfg.featurePick) {
+    const want = store.get('sight.feature');
+    if (!cfg.feature && FEATURE[want]) cfg.feature = want;
+    featSel = h('select', { class: 'sight-level sight-feat', 'aria-label': 'Quels extraits' },
+      ...[['', 'Tous les extraits'], ['sauts', 'Avec des sauts'], ['accords', 'Avec des accords']].map(([v, l]) => h('option', { value: v, selected: (cfg.feature || '') === v }, l)));
+    head.append(featSel);
+  }
   const info = h('div', { class: 'sight-info small' });
   const scoreHost = h('div', { class: 'sight-score' });
   const caption = h('div', { class: 'sight-src small muted' });
@@ -371,6 +380,7 @@ export function mountSight(el, cfg = {}) {
     caption.textContent = srcText(item);
     status.textContent = r.reset ? 'Tu as lu tous les extraits de ce niveau : ils reviennent, dans un autre ordre.' : `Commence par « Préparer » : ${cfg.prepSeconds || 30} secondes pour lire avant de jouer.`;
     if (noKey) status.textContent += ' (Pas d’extrait avec cette armure à ce niveau : toutes les armures.)';
+    if (cfg.featurePick && cfg.feature && !filter.ids) status.textContent += ` (Pas d’extrait choisi pour ses ${cfg.feature} à ce niveau : tous les extraits.)`;
     renderInfo();
     renderHistory();
   }
@@ -584,6 +594,7 @@ export function mountSight(el, cfg = {}) {
     kbBtn.classList.add('on');
   });
   sel.addEventListener('change', () => switchLevel(sel.value));
+  featSel?.addEventListener('change', () => { cfg.feature = featSel.value || null; store.set('sight.feature', cfg.feature); featIds = null; item = null; load(); });
 
   load();
   return () => { alive = false; stopAll(); };
