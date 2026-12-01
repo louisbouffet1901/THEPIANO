@@ -1,0 +1,357 @@
+// Chaînes et sauts (V10.1, parcours « Lire par formes », exercices E2 et E3). Une courte mélodie (deux mesures) se lit
+// par intervalles, au clic, sans regarder le clavier ; seul le nom de la première note est donné. Ou bien une main
+// saute : la main gauche de la basse à l'accord (basse et accord, valse), la droite d'une octave ou d'une dixième.
+// Le décompte de chaque élément (quatre temps) est le temps de lecture : on lit avant de jouer. À la fin de la série,
+// une question d'un toucher : combien de fois as-tu regardé le clavier ? (l'appli ne voit pas tes yeux ; chez les
+// pianistes, le nombre de regards est ce qui distingue le plus les bons lecteurs : Cara 2023).
+// Sauter sans regarder est plus lié à l'expérience des sauts qu'au niveau général de lecture (Lehmann et Ericsson
+// 1996) : les sauts s'entraînent pour eux-mêmes.
+import { h, esc, fmtPct } from './util.js';
+import { midi } from './midi.js';
+import { audio } from './audio.js';
+import { keyboard } from './diagrams.js';
+import { lineChart } from './charts.js';
+import { Score, TempoReader } from './score.js';
+import { logActivity, logAway } from './activity.js';
+import { recordRun, stageById, stageStatus, dailyMetrics } from './readpath.js';
+
+/* ------------------------------------------------------------------ */
+/* Tonalités et notes (degrés diatoniques : do4 = 28, comme ailleurs)   */
+/* ------------------------------------------------------------------ */
+const STEP_ST = [0, 2, 4, 5, 7, 9, 11];
+const L_ABC = 'CDEFGAB';
+const NAMES = ['do', 'ré', 'mi', 'fa', 'sol', 'la', 'si'];
+// alt : altération de chaque lettre dans la tonalité (do … si)
+export const KEYS = {
+  C: { l: 0, a: 0, abc: 'C', name: 'do majeur', alt: [0, 0, 0, 0, 0, 0, 0] },
+  G: { l: 4, a: 0, abc: 'G', name: 'sol majeur', alt: [0, 0, 0, 1, 0, 0, 0] },
+  F: { l: 3, a: 0, abc: 'F', name: 'fa majeur', alt: [0, 0, 0, 0, 0, 0, -1] },
+  D: { l: 1, a: 0, abc: 'D', name: 'ré majeur', alt: [1, 0, 0, 1, 0, 0, 0] },
+  Bb: { l: 6, a: -1, abc: 'Bb', name: 'si♭ majeur', alt: [0, 0, -1, 0, 0, 0, -1] },
+};
+const letter = d => ((d % 7) + 7) % 7;
+const octOf = d => Math.floor(d / 7);
+export const midiIn = (d, K) => (octOf(d) + 1) * 12 + STEP_ST[letter(d)] + K.alt[letter(d)];
+const abcOf = d => (octOf(d) >= 5 ? L_ABC[letter(d)].toLowerCase() + "'".repeat(octOf(d) - 5) : L_ABC[letter(d)] + ','.repeat(Math.max(0, 4 - octOf(d))));
+/** Nom français, octave comprise (do central = do3), avec l'altération de la tonalité. */
+export const nameIn = (d, K) => `${NAMES[letter(d)]}${K.alt[letter(d)] === 1 ? '♯' : K.alt[letter(d)] === -1 ? '♭' : ''}${octOf(d) - 1}`;
+const pick = (arr, rnd) => arr[Math.floor(rnd() * arr.length)];
+const pickW = (pairs, rnd) => { let r = rnd() * pairs.reduce((a, p) => a + p[1], 0); for (const p of pairs) { r -= p[1]; if (r <= 0) return p[0]; } return pairs[pairs.length - 1][0]; };
+
+/* ------------------------------------------------------------------ */
+/* Chaînes                                                              */
+/* ------------------------------------------------------------------ */
+/**
+ * Étape 3 : dans une position de cinq doigts, sur la tonique (do, sol, fa, ré majeur) ; secondes et tierces surtout.
+ * Main droite (clé de sol) ou gauche (clé de fa, une octave plus bas). Huit noires, fin sur la tonique quand c'est
+ * possible.
+ */
+export function genPositionChain(rnd = Math.random, { hand = null } = {}) {
+  const hd = hand || (rnd() < 0.55 ? 'rh' : 'lh');
+  const key = pick(['C', 'G', 'F', 'D'], rnd);
+  const K = KEYS[key];
+  const t = (hd === 'rh' ? 4 : 3) * 7 + K.l; // tonique : do4 … sol4 à droite, do3 … sol3 à gauche
+  const degs = [pick([0, 2, 4], rnd)];
+  for (let i = 1; i < 8; i++) {
+    const cur = degs[i - 1];
+    let next;
+    for (let k = 0; k < 20; k++) {
+      const step = pickW([[1, 6], [2, 3], [3, 0.6], [4, 0.4]], rnd) * (rnd() < 0.5 ? 1 : -1);
+      next = cur + step;
+      if (next >= 0 && next <= 4 && next !== cur) break;
+    }
+    if (next == null || next < 0 || next > 4) next = cur > 2 ? cur - 1 : cur + 1;
+    degs.push(next);
+  }
+  if (Math.abs(degs[6]) <= 2) degs[7] = 0; // fin sur la tonique
+  if (degs[7] === degs[6]) degs[7] = degs[6] > 0 ? degs[6] - 1 : 1;
+  const notes = degs.map(x => t + x);
+  const clef = hd === 'rh' ? 'treble' : 'bass';
+  return chainItem(notes, K, key, clef, {
+    hand: hd, level: 3,
+    hint: `${hd === 'rh' ? 'Main droite' : 'Main gauche'}, position de ${NAMES[K.l]}${K.a === -1 ? '♭' : ''} : ${hd === 'rh' ? 'pouce' : '5e doigt'} sur ${nameIn(t, K)}, ${hd === 'rh' ? '5e doigt' : 'pouce'} sur ${nameIn(t + 4, K)}.`,
+  });
+}
+// tessitures de l'étape 4 : clé de sol ré4 – la5, clé de fa mi2 – do4 (une ligne supplémentaire au plus)
+const RANGE = { treble: [29, 40], bass: [16, 28] };
+/**
+ * Étape 4 : intervalles jusqu'à l'octave, changements de position, deux clés, armure jusqu'à deux altérations.
+ * Pas de triton ; après un saut, de préférence un degré en sens inverse.
+ */
+export function genMovementChain(rnd = Math.random, { clef = null } = {}) {
+  const cl = clef || (rnd() < 0.55 ? 'treble' : 'bass');
+  const key = pick(['C', 'G', 'F', 'D', 'Bb'], rnd);
+  const K = KEYS[key];
+  const [lo, hi] = RANGE[cl];
+  for (let tries = 0; tries < 80; tries++) {
+    const notes = [lo + 3 + Math.floor(rnd() * (hi - lo - 5))];
+    let lastLeap = 0;
+    let ok = true;
+    for (let i = 1; i < 8 && ok; i++) {
+      let placed = false;
+      for (let k = 0; k < 30 && !placed; k++) {
+        const size = pickW([[1, 42], [2, 25], [3, 12], [4, 9], [5, 6], [7, 6]], rnd);
+        let dir = rnd() < 0.5 ? 1 : -1;
+        if (Math.abs(lastLeap) >= 3 && rnd() < 0.7) dir = -Math.sign(lastLeap);
+        const d = notes[i - 1] + dir * size;
+        if (d < lo || d > hi) continue;
+        const semis = Math.abs(midiIn(d, K) - midiIn(notes[i - 1], K));
+        if (semis === 6) continue; // pas de triton
+        notes.push(d);
+        lastLeap = dir * size;
+        placed = true;
+      }
+      if (!placed) ok = false;
+    }
+    if (!ok || notes.length !== 8) continue;
+    const span = Math.max(...notes) - Math.min(...notes);
+    const maxStep = Math.max(...notes.slice(1).map((d, i) => Math.abs(d - notes[i])));
+    if (span < 5 || maxStep < 3) continue; // au moins un changement de position et une quarte
+    return chainItem(notes, K, key, cl, { hand: cl === 'treble' ? 'rh' : 'lh', level: 4, hint: `${cl === 'treble' ? 'Main droite, clé de sol' : 'Main gauche, clé de fa'}, ${K.name}.` });
+  }
+  return genPositionChain(rnd, { hand: cl === 'treble' ? 'rh' : 'lh' });
+}
+function chainItem(notes, K, key, clef, extra) {
+  const ab = notes.map(abcOf);
+  const first = nameIn(notes[0], K);
+  const abc = `X:1\nM:4/4\nL:1/4\nK:${K.abc} clef=${clef}\n"^${first}"${ab.slice(0, 4).join(' ')} | ${ab.slice(4).join(' ')} |]`;
+  return { kind: 'chain', notes, key, clef, midis: notes.map(d => midiIn(d, K)), abc, first, landings: null, ...extra };
+}
+
+/* ------------------------------------------------------------------ */
+/* Sauts                                                                */
+/* ------------------------------------------------------------------ */
+// accords : degrés de la tonalité (0 = I) ; V7 sans sa quinte (fondamentale, tierce, septième)
+const CHORD_DEG = { I: [0, 2, 4], IV: [3, 5, 7], V7: [4, 6, 10], V: [4, 6, 8] };
+const PROGS = [['I', 'V7', 'I', 'I'], ['I', 'IV', 'V7', 'I'], ['I', 'IV', 'I', 'V7'], ['I', 'V7', 'V7', 'I']];
+/** Accord serré de la main gauche entre mi3 et mi4 (23 à 30), le plus près du précédent. */
+function lhChord(name, t, prev) {
+  const base = CHORD_DEG[name].map(x => t + x);
+  const cands = [];
+  for (let inv = 0; inv < 3; inv++) {
+    let ns = base.map((d, i) => (i < inv ? d + 7 : d)).sort((a, b) => a - b);
+    for (let s = -2; s <= 2; s++) {
+      const x = ns.map(d => d + 7 * s);
+      if (x[0] >= 23 && x[x.length - 1] <= 31) cands.push(x);
+    }
+  }
+  if (!cands.length) return base;
+  const dist = x => (prev ? x.reduce((a, d, i) => a + Math.abs(d - (prev[i] ?? prev[prev.length - 1])), 0) : Math.abs(x[0] - 25));
+  return cands.sort((a, b) => dist(a) - dist(b))[0];
+}
+/**
+ * Étape 5. Main gauche : « basse et accord » (4/4 : basse, accord, basse, accord) ou valse (3/4 : basse, accord,
+ * accord) ; basse entre do2 et si2, accord entre mi3 et mi4 : des sauts de la sixte à la douzième. Main droite : une
+ * note grave, puis la sixte, l'octave ou la dixième au-dessus. `landings` : les instants (en noires) des arrivées.
+ */
+export function genLeaps(rnd = Math.random, { hand = null, style = null } = {}) {
+  const hd = hand || (rnd() < 0.65 ? 'lh' : 'rh');
+  const key = pick(['C', 'G', 'F'], rnd);
+  const K = KEYS[key];
+  if (hd === 'lh') {
+    const st = style || (rnd() < 0.5 ? 'basse-accord' : 'valse');
+    const prog = pick(PROGS, rnd);
+    const t3 = 3 * 7 + K.l; // tonique à l'octave 3 (base des accords)
+    const events = []; // { t, ds: [degrés] }
+    let prev = null, t = 0;
+    const bass = name => { const r = CHORD_DEG[name][0] + K.l; return 2 * 7 + ((r % 7) + 7) % 7; }; // do2 … si2
+    const harmonies = st === 'valse' ? [prog[0], prog[1]] : prog; // valse : deux mesures ; basse et accord : quatre demi-mesures
+    for (const name of harmonies) {
+      const ch = lhChord(name, t3, prev);
+      prev = ch;
+      if (st === 'valse') { events.push({ t, ds: [bass(name)] }, { t: t + 1, ds: ch }, { t: t + 2, ds: ch }); t += 3; }
+      else { events.push({ t, ds: [bass(name)] }, { t: t + 1, ds: ch }); t += 2; }
+    }
+    const tok = e => (e.ds.length > 1 ? `[${e.ds.map(abcOf).join('')}]` : abcOf(e.ds[0]));
+    const toks = events.map(tok);
+    const perBar = st === 'valse' ? 3 : 4;
+    const bars = [];
+    for (let i = 0; i < toks.length; i += perBar) bars.push(toks.slice(i, i + perBar).join(' '));
+    const first = nameIn(events[0].ds[0], K);
+    const abc = `X:1\nM:${st === 'valse' ? '3/4' : '4/4'}\nL:1/4\nK:${K.abc} clef=bass\n"^${first}"${bars.join(' | ')} |]`;
+    // arrivées : chaque événement qui suit un saut (la 2e frappe d'un même accord, en valse, n'en est pas une)
+    const landings = events.filter((e, i) => i > 0 && !(st === 'valse' && e.t % 3 === 2)).map(e => e.t);
+    return { kind: 'leaps', hand: 'lh', style: st, key, clef: 'bass', events, abc, first, landings,
+      midis: events.flatMap(e => e.ds.map(d => midiIn(d, K))),
+      hint: `Main gauche, ${st === 'valse' ? 'valse' : 'basse et accord'}, ${K.name} : la basse, puis l’accord, sans regarder.` };
+  }
+  // main droite : quatre paires « note grave, puis le saut » (sixte, octave, dixième), en noires
+  const events = [];
+  let low = 28 + Math.floor(rnd() * 4); // do4 … fa4
+  for (let i = 0; i < 4; i++) {
+    const L = pickW([[5, 1], [7, 1.4], [9, 1]], rnd);
+    events.push({ t: 2 * i, ds: [low] }, { t: 2 * i + 1, ds: [low + L] });
+    let nl = low + pick([-2, -1, 1, 2], rnd);
+    if (nl < 27 || nl > 32) nl = low - Math.sign(nl - low);
+    low = nl;
+  }
+  const toks = events.map(e => abcOf(e.ds[0]));
+  const first = nameIn(events[0].ds[0], K);
+  const abc = `X:1\nM:4/4\nL:1/4\nK:${K.abc} clef=treble\n"^${first}"${toks.slice(0, 4).join(' ')} | ${toks.slice(4).join(' ')} |]`;
+  return { kind: 'leaps', hand: 'rh', style: 'sauts', key, clef: 'treble', events, abc, first, landings: events.slice(1).map(e => e.t),
+    midis: events.map(e => midiIn(e.ds[0], K)), hint: `Main droite, ${K.name} : la note, puis le saut (sixte, octave ou dixième).` };
+}
+
+/* ------------------------------------------------------------------ */
+/* Le widget : une série au clic                                        */
+/* ------------------------------------------------------------------ */
+const CONF = {
+  3: { kind: 'chain', n: 8, bpm: 60, gen: rnd => genPositionChain(rnd), title: 'Chaînes dans la main', sub: 'huit petites mélodies, au clic, sans regarder le clavier' },
+  4: { kind: 'chain', n: 8, bpm: 66, gen: rnd => genMovementChain(rnd), title: 'Chaînes : lire le mouvement', sub: 'huit mélodies lues par intervalles, au clic' },
+  5: { kind: 'leaps', n: 6, bpm: 66, gen: (rnd, i) => genLeaps(rnd, { hand: i < 4 ? 'lh' : 'rh' }), title: 'Sauts', sub: 'main gauche, puis main droite, au clic, sans regarder' },
+};
+export const LOOKS = ['Jamais', 'Une ou deux fois', 'Plus souvent'];
+
+/**
+ * opts : { level: 3 | 4 | 5, stage, bare, title, record, onFinish(res, { validated }) }
+ * Résultat : { kind: 'chain' | 'leaps', level, input, n, good, acc, landAcc, looks, bpm }
+ */
+export function mountTempoDrill(el, opts = {}) {
+  const level = [3, 4, 5].includes(opts.level) ? opts.level : 3;
+  const C = CONF[level];
+  const S = opts.stage ? stageById(opts.stage) : null;
+  const frame = h('div', { class: 'w-frame notespeed chaindrill' + (opts.bare ? ' ns-bare' : '') });
+  const body = h('div', { class: 'w-body' });
+  if (!opts.bare) frame.append(h('div', { class: 'w-head' }, h('span', { class: 'w-title' }, opts.title || C.title), h('span', { class: 'w-sub' }, C.sub)));
+  frame.append(body);
+  el.append(frame);
+
+  const info = h('p', { class: 'small ns-info' });
+  const startBtn = h('button', { class: 'btn primary', type: 'button' }, `Commencer (${C.n} ${C.kind === 'chain' ? 'chaînes' : 'séries'}, ≈ 2 min)`);
+  const idle = h('div', { class: 'ns-idle' }, info, h('div', { class: 'btn-row' }, startBtn));
+  const renderIdle = () => {
+    const st = S ? stageStatus(S.id) : null;
+    const what = C.kind === 'chain'
+      ? `Seul le nom de la première note est écrit. Pendant le décompte, lis la mélodie (le sens, la taille des intervalles) ; puis joue-la au clic (♩ = ${C.bpm}), sans t’arrêter, <b>les yeux sur la partition</b>.`
+      : `Pendant le décompte, repère les sauts ; puis joue au clic (♩ = ${C.bpm}). Mesure le saut, pars tôt, vise au toucher, <b>les yeux sur la partition</b>.`;
+    info.innerHTML = what + (S && st && !st.done ? ` Critère de l’étape : ${esc(S.crit[0].text)} (${st.parts[0].have} jour${st.parts[0].have > 1 ? 's' : ''} sur ${st.parts[0].need}).` : '')
+      + (midi.status !== 'ready' ? ' Piano non branché : un clavier s’affiche à l’écran ; l’étape se valide au piano.' : '');
+  };
+
+  const counter = h('div', { class: 'ns-count' });
+  const stopBtn = h('button', { class: 'btn ghost sm', type: 'button' }, 'Arrêter');
+  const hint = h('p', { class: 'small cd-hint' });
+  const scoreHost = h('div', { class: 'cd-score' });
+  const status = h('div', { class: 'small muted cd-status', role: 'status' });
+  const fb = h('div', { class: 'ns-fb' });
+  const inputHost = h('div', { class: 'ns-input' });
+  const stage = h('div', { class: 'ns-stage', hidden: true }, h('div', { class: 'ns-top' }, counter, stopBtn), hint, scoreHost, status, fb, inputHost);
+  const ask = h('div', { class: 'cd-ask', hidden: true });
+  const results = h('div', { class: 'ns-results', hidden: true });
+  body.append(idle, stage, ask, results);
+
+  let running = false, reader = null, score = null, items = [], timers = [], t0 = 0, mode = 'midi', idx = 0;
+  const later = (fn, ms) => { const t = setTimeout(fn, ms); timers.push(t); return t; };
+  const showCounter = () => {
+    const good = items.filter(x => x.good).length;
+    counter.innerHTML = `${Math.min(idx + 1, C.n)} sur ${C.n} · <b>${good}</b> réussie${good > 1 ? 's' : ''}`;
+  };
+  const nextItem = async () => {
+    if (!running) return;
+    if (idx >= C.n) { askLooks(); return; }
+    const it = C.gen(Math.random, idx);
+    scoreHost.innerHTML = '';
+    hint.textContent = it.hint;
+    score = new Score(scoreHost, it.abc, { staffwidth: 420 });
+    fb.textContent = ''; fb.className = 'ns-fb';
+    showCounter();
+    const sc = score;
+    reader = new TempoReader(sc, {
+      qpm: C.bpm * sc.beatQ,
+      onCount: pos => { status.textContent = pos ? `Lis pendant le décompte : ${pos.waiting ? '…' : pos.inBar}` : 'Joue, sans t’arrêter.'; },
+      onDone: res => done(res, it),
+    });
+    await reader.start();
+    if (!running) reader?.stop();
+  };
+  const done = (res, it) => {
+    reader = null;
+    if (!running) return;
+    let land = null;
+    if (it.landings) {
+      const by = new Map();
+      for (const r of res.items) { const k = Math.round(r.t * 4) / 4; const o = by.get(k) || { all: true }; if (r.status === 'miss') o.all = false; by.set(k, o); }
+      const hits = it.landings.filter(t => by.get(t)?.all).length;
+      land = { hits, total: it.landings.length };
+    }
+    const good = it.kind === 'chain' ? res.miss === 0 && res.extra <= 1 : land.hits === land.total && res.extra <= 2;
+    items.push({ good, total: res.total, okN: res.ok + res.late, miss: res.miss, extra: res.extra, land });
+    fb.className = 'ns-fb ' + (good ? 'ok' : 'bad');
+    fb.textContent = good ? '✓' : it.kind === 'chain'
+      ? `${res.miss} note${res.miss > 1 ? 's' : ''} manquée${res.miss > 1 ? 's' : ''}${res.extra ? ` · ${res.extra} en trop` : ''} (en rouge)`
+      : `${land.total - land.hits} arrivée${land.total - land.hits > 1 ? 's' : ''} manquée${land.total - land.hits > 1 ? 's' : ''} sur ${land.total} (en rouge)`;
+    idx++;
+    showCounter();
+    later(nextItem, good ? 1100 : 2400);
+  };
+  const askLooks = () => {
+    running = false;
+    stage.hidden = true;
+    ask.innerHTML = '';
+    const btns = h('div', { class: 'btn-row' });
+    LOOKS.forEach((l, i) => { const b = h('button', { class: 'btn', type: 'button' }, l); b.addEventListener('click', () => finish(i)); btns.append(b); });
+    ask.append(h('p', {}, h('b', {}, 'Dernière question : combien de fois as-tu regardé le clavier ?')), btns,
+      h('p', { class: 'small muted' }, 'L’appli ne voit pas tes yeux. Réponds franchement : c’est ce qui doit baisser.'));
+    ask.hidden = false;
+  };
+  const buildInput = () => {
+    inputHost.innerHTML = '';
+    if (mode === 'midi') return;
+    inputHost.append(h('div', { class: 'quiz-kbd' }, keyboard({ from: 36, to: 84, interactive: true, names: 'c', height: 90, onDown: (m, v) => midi.virtualOn(m, v), onUp: m => midi.virtualOff(m) })));
+  };
+  const start = async () => {
+    if (running) return;
+    try { await audio.ensure(); } catch (e) { /* */ }
+    mode = midi.status === 'ready' ? 'midi' : 'screen';
+    items = []; idx = 0;
+    running = true;
+    t0 = performance.now();
+    idle.hidden = true; results.hidden = true; ask.hidden = true; stage.hidden = false;
+    buildInput();
+    nextItem();
+  };
+  const stop = () => {
+    running = false;
+    reader?.stop(); reader = null;
+    timers.forEach(clearTimeout); timers = [];
+  };
+  const finish = looks => {
+    const elapsed = (performance.now() - t0) / 1000;
+    stop();
+    ask.hidden = true; stage.hidden = true; idle.hidden = false;
+    if (!items.length) { renderIdle(); return; }
+    const good = items.filter(x => x.good).length;
+    const total = items.reduce((a, x) => a + x.total, 0), okN = items.reduce((a, x) => a + x.okN, 0);
+    const lands = items.filter(x => x.land);
+    const landAcc = lands.length ? lands.reduce((a, x) => a + x.land.hits, 0) / Math.max(1, lands.reduce((a, x) => a + x.land.total, 0)) : null;
+    const res = { kind: C.kind, level, input: mode, n: items.length, good, acc: total ? okN / total : 0, landAcc, looks: looks ?? null, bpm: C.bpm, dur: Math.round(elapsed) };
+    const min = Math.max(1, Math.round(elapsed / 60));
+    if (mode === 'midi') logActivity('lecture', min); else logAway('lecture', min);
+    const { validated } = opts.record === false ? { validated: [] } : recordRun(res, { stage: opts.stage || null });
+    results.innerHTML = '';
+    results.append(h('h4', { class: 'an-sub' }, 'Résultat'), h('div', { class: 'an-grid' },
+      h('div', { class: 'stat' }, h('div', { class: 'l' }, C.kind === 'chain' ? 'Chaînes réussies' : 'Séries sans faute'), h('div', { class: 'v' }, `${good} sur ${items.length}`)),
+      h('div', { class: 'stat' }, h('div', { class: 'l' }, C.kind === 'chain' ? 'Notes justes, à l’heure' : 'Arrivées justes, à l’heure'), h('div', { class: 'v' }, fmtPct(C.kind === 'chain' ? res.acc : res.landAcc ?? 0))),
+      h('div', { class: 'stat' }, h('div', { class: 'l' }, 'Regards au clavier'), h('div', { class: 'v' }, looks == null ? '—' : LOOKS[looks]))));
+    const lines = [];
+    if (S?.crit) {
+      const c = S.crit[0];
+      lines.push(res.input !== 'midi' ? 'Sans piano, ça entraîne la lecture ; le critère se compte au piano.' : c.test(res) ? `Critère de l’étape atteint aujourd’hui (${esc(c.text)}).` : `Critère de l’étape : ${esc(c.text)}.`);
+    }
+    if (looks === 2) lines.push('Beaucoup de regards : ralentis plutôt que de regarder. Pendant le décompte, repère ce qui demande un déplacement ; un seul coup d’œil, avant, sur la note d’arrivée.');
+    if (validated.length) lines.push(`<b>Étape validée : ${validated.map(id => esc(stageById(id).title.toLowerCase())).join(', ')}.</b>`);
+    results.append(h('p', { class: 'small', html: lines.join(' ') }));
+    const key = C.kind === 'chain' ? `chain${level}` : 'leaps';
+    const days = dailyMetrics(30).filter(d => d[key] != null);
+    if (days.length >= 2) results.append(lineChart({ values: days.map(d => Math.round(d[key] * 100)), tips: days.map(d => `${d.day.split('-').reverse().join('/')} : ${Math.round(d[key] * 100)} %`), title: C.kind === 'chain' ? 'Chaînes réussies, jour par jour (%)' : 'Arrivées justes, jour par jour (%)', yMin: 0, yMax: 100 }));
+    results.hidden = false;
+    renderIdle();
+    opts.onFinish?.(res, { validated });
+  };
+  startBtn.addEventListener('click', start);
+  stopBtn.addEventListener('click', () => { if (items.length) askLooks(); else { stop(); stage.hidden = true; idle.hidden = false; } });
+  renderIdle();
+  const offStatus = midi.on('status', () => { if (!running) renderIdle(); });
+  window.__chain = { get running() { return running; }, get idx() { return idx; }, get reader() { return reader; }, get score() { return score; } };
+  return () => { stop(); offStatus(); };
+}

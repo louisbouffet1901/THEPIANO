@@ -43,6 +43,7 @@ function mountExercise(host, S, extra = {}) {
     host.innerHTML = '';
     if (S.ex.kind === 'glance') { const m = await import('./tool-glance.js'); if (!gone) un = m.mountGlance(host, { what: S.ex.what, conf: S.ex.conf, stage: S.id, ...extra }); }
     else if (S.ex.kind === 'photo') { const m = await import('./tool-photo.js'); if (!gone) un = m.mountPhoto(host, { stage: S.id, ...extra }); }
+    else if (S.ex.kind === 'chain' || S.ex.kind === 'leaps') { const m = await import('./tool-chain.js'); if (!gone) un = m.mountTempoDrill(host, { level: S.ex.level, stage: S.id, ...extra }); }
     frenchSpacing(host);
   };
   go().catch(e => { host.innerHTML = ''; host.append(h('div', { class: 'callout warn' }, h('div', { class: 'c-title' }, 'Affichage impossible'), h('p', {}, e.message))); });
@@ -155,13 +156,21 @@ export function mountPathPage(el) {
   wrap.append(list);
   // les chiffres
   const days = dailyMetrics(60);
-  const series = [['intervals', 'Coup d’œil, intervalles (ms ; plus bas = plus rapide)', THR.intervals], ['chords', 'Coup d’œil, accords (ms)', THR.chords], ['span', 'Empan (notes retenues d’un regard)', null]];
+  const series = [['intervals', 'Coup d’œil, intervalles (ms ; plus bas = plus rapide)', THR.intervals], ['chords', 'Coup d’œil, accords (ms)', THR.chords], ['span', 'Empan (notes retenues d’un regard)', null],
+    ['leaps', 'Sauts : arrivées justes (%)', 'pct'], ['chain4', 'Chaînes réussies, lire le mouvement (%)', 'pct']];
+  const fmtOf = (k, v) => (k === 'span' ? fmtSpan(v) : k === 'leaps' || k.startsWith('chain') ? `${Math.round(v * 100)} %` : fmtMs(v));
   const charts = series.map(([k, title, thr]) => {
     const pts = days.filter(d => d[k] != null);
     if (pts.length < 2) return null;
-    return lineChart({ values: pts.map(d => d[k]), tips: pts.map(d => `${d.day.split('-').reverse().join('/')} : ${k === 'span' ? fmtSpan(d[k]) : fmtMs(d[k])}`), title, yMin: 0, band: thr ? [0, thr] : [SPAN_GOAL, Math.max(SPAN_GOAL + 1, ...pts.map(d => d[k]))] });
+    const pct = thr === 'pct';
+    return lineChart({ values: pts.map(d => (pct ? Math.round(d[k] * 100) : d[k])), tips: pts.map(d => `${d.day.split('-').reverse().join('/')} : ${fmtOf(k, d[k])}`), title, yMin: 0, yMax: pct ? 100 : null,
+      band: pct ? [85, 100] : thr ? [0, thr] : [SPAN_GOAL, Math.max(SPAN_GOAL + 1, ...pts.map(d => d[k]))] });
   }).filter(Boolean);
-  if (charts.length) wrap.append(h('div', { class: 'section-title mt-3' }, h('h2', {}, 'Tes chiffres')), ...charts);
+  // les regards au clavier, tels que tu les déclares après les chaînes et les sauts
+  const looks = (readState().runs || []).filter(r => r.looks != null).slice(-10);
+  const looksLine = looks.length >= 2 ? h('p', { class: 'small' }, 'Regards au clavier, sur tes ', String(looks.length), ' dernières séries : ',
+    h('b', {}, `jamais ${looks.filter(r => r.looks === 0).length}`), `, une ou deux fois ${looks.filter(r => r.looks === 1).length}, plus souvent ${looks.filter(r => r.looks === 2).length}.`) : null;
+  if (charts.length || looksLine) wrap.append(h('div', { class: 'section-title mt-3' }, h('h2', {}, 'Tes chiffres')), ...charts, ...(looksLine ? [looksLine] : []));
   // pourquoi
   wrap.append(h('details', { class: 'more mt-3' }, h('summary', {}, h('span', { class: 'more-tag' }, 'Pour aller plus loin'), ' Pourquoi lire par formes'),
     h('div', { class: 'more-body', html: `
@@ -229,7 +238,9 @@ export function mountStagePage(el, id) {
 /* ------------------------------------------------------------------ */
 /* La séance d'un bouton                                                */
 /* ------------------------------------------------------------------ */
-const summaryOf = res => (!res ? 'fait' : res.kind === 'glance' ? `coup d’œil ${fmtMs(res.thr)}, ${fmtPct(res.acc)}` : res.kind === 'photo' ? `empan ${fmtSpan(res.span)}` : res.kind === 'excerpt' ? `${fmtPct(res.accuracy)} de notes justes` : 'fait');
+const summaryOf = res => (!res ? 'fait' : res.kind === 'glance' ? `coup d’œil ${fmtMs(res.thr)}, ${fmtPct(res.acc)}` : res.kind === 'photo' ? `empan ${fmtSpan(res.span)}`
+  : res.kind === 'chain' ? `${res.good} chaîne${res.good > 1 ? 's' : ''} sur ${res.n}` : res.kind === 'leaps' ? `arrivées ${fmtPct(res.landAcc ?? 0)}`
+    : res.kind === 'excerpt' ? `${fmtPct(res.accuracy)} de notes justes` : 'fait');
 export function mountSession(el) {
   let plan = sessionPlan();
   const frame = h('div', { class: 'w-frame warmup lf-session' });

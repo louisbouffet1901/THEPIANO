@@ -52,16 +52,31 @@ export const STAGES = [
     lessons: ['n1-l4'],
   },
   {
-    n: 3, id: 'clavier', axis: 'eyes', built: '10.1', title: 'Le clavier sous les doigts',
+    n: 3, id: 'clavier', axis: 'eyes', built: '10.1', title: 'Le clavier sous les doigts', tech: 't9',
     goal: 'Jouer ce qui tient dans la main sans regarder le clavier : les repères tactiles, la forme de la main.',
+    ex: { kind: 'chain', level: 3 },
+    crit: [{ kind: 'days', need: 2, text: '6 chaînes sur 8 au tempo 60, au piano, en regardant le clavier deux fois au plus',
+      test: r => r.kind === 'chain' && r.level === 3 && r.input === 'midi' && r.n >= 8 && r.good >= 6 && r.looks != null && r.looks <= 1 }],
+    excerpt: { levels: ['1rh', '1lh'], level: '1rh', q: 'Une main, les yeux sur la partition : la main reste en position ; tu entends les fausses notes, inutile de regarder.' },
+    lessons: ['n1-l1'],
   },
   {
-    n: 4, id: 'mouvement', axis: 'int', built: '10.1', title: 'Lire le mouvement',
+    n: 4, id: 'mouvement', axis: 'int', built: '10.1', title: 'Lire le mouvement', tech: 't3',
     goal: 'Lire une mélodie par sa direction et ses intervalles, en ancrant le nom de temps en temps.',
+    ex: { kind: 'chain', level: 4 },
+    crit: [{ kind: 'days', need: 2, text: '6 chaînes sur 8 au tempo 66, au piano',
+      test: r => r.kind === 'chain' && r.level === 4 && r.input === 'midi' && r.n >= 8 && r.good >= 6 }],
+    excerpt: { levels: ['2'], level: '2', q: 'Lis le dessin de chaque main : où monte-t-elle, où saute-t-elle, où change-t-elle de position ?' },
+    lessons: ['n1-l2'],
   },
   {
-    n: 5, id: 'sauts', axis: 'int', built: '10.1', title: 'Les sauts',
+    n: 5, id: 'sauts', axis: 'int', built: '10.1', title: 'Les sauts', tech: 't4',
     goal: 'Mesurer, préparer et viser un saut sans regarder : main gauche d’abord, basse puis accord.',
+    ex: { kind: 'leaps', level: 5 },
+    crit: [{ kind: 'days', need: 2, text: '85 % d’arrivées justes et à l’heure au tempo 66, au piano, en regardant le clavier deux fois au plus',
+      test: r => r.kind === 'leaps' && r.input === 'midi' && r.n >= 6 && r.landAcc >= 0.85 && r.looks != null && r.looks <= 1 }],
+    excerpt: { levels: ['3', '4'], level: '3', q: 'Repère les sauts avant de jouer, surtout à la main gauche ; pendant le jeu, pars tôt et vise au toucher.' },
+    lessons: ['n2-l4'],
   },
   {
     n: 6, id: 'tonalite', axis: 'chord', built: '10.2', title: 'L’accord dans la tonalité',
@@ -270,9 +285,12 @@ export function dailyMetrics(days = 60, now = Date.now()) {
   for (const r of read().runs || []) {
     if (r.at < since) continue;
     const k = dayKey(r.at);
-    const o = by.get(k) || { day: k, intervals: null, chords: null, span: null };
+    const o = by.get(k) || { day: k, intervals: null, chords: null, span: null, chain3: null, chain4: null, leaps: null, looks: null };
     if (r.kind === 'glance' && Number.isFinite(r.thr) && r.n >= 8) o[r.what] = o[r.what] == null ? r.thr : Math.min(o[r.what], r.thr);
     if (r.kind === 'photo' && Number.isFinite(r.span)) o.span = o.span == null ? r.span : Math.max(o.span, r.span);
+    if (r.kind === 'chain' && r.n) { const kk = `chain${r.level}`; o[kk] = Math.max(o[kk] ?? 0, r.good / r.n); }
+    if (r.kind === 'leaps' && Number.isFinite(r.landAcc)) o.leaps = Math.max(o.leaps ?? 0, r.landAcc);
+    if (r.looks != null) o.looks = o.looks == null ? r.looks : Math.min(o.looks, r.looks);
     by.set(k, o);
   }
   return [...by.values()].sort((a, b) => (a.day < b.day ? -1 : 1));

@@ -2171,3 +2171,10 @@ h3.lesson-group { font-size: 14px; font-weight: 650; color: var(--text-2); margi
   .lf-side { grid-column: 2; align-items: center; text-align: left; flex-direction: row; flex-wrap: wrap; gap: 6px 10px; }
   .lf-session .wu-steps { grid-template-columns: repeat(2, 1fr); }
 }
+/* V10.1 : chaînes et sauts */
+.cd-hint { margin: 2px 0 4px; color: var(--text-2); }
+.cd-score { min-height: 120px; }
+.cd-score .score-svg svg { max-width: 100%; height: auto; }
+.cd-status { min-height: 20px; text-align: center; }
+.cd-ask { padding: 12px 14px; background: var(--surface-2); border-radius: var(--radius-sm); margin: 6px 0; }
+.cd-ask p { margin: 0 0 8px; }

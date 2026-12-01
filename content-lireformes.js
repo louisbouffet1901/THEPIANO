@@ -86,6 +86,92 @@ ${W.tip('L’exercice : le coup d’œil des accords', '<p>L’accord s’affich
 `,
   },
 
+  t9: {
+    id: 'lf-t9', title: 'Le clavier sous les doigts',
+    summary: 'Savoir où l’on est par le toucher : les groupes de touches noires, la main en position ; regarder moins, et au bon moment.',
+    body: W => `
+<p>Lire sans regarder ses mains, ce n’est pas jouer à l’aveugle : c’est savoir où l’on est par le toucher. Chez 22 pianistes, moins ils regardaient le clavier, meilleur était leur jeu (Cara, 2023) ; empêcher de voir ses mains gêne surtout les moins expérimentés (Banton, 1995). Le but : <b>regarder moins, et au bon moment</b>.</p>
+
+<h2>Les repères tactiles</h2>
+<p>Les touches noires sont des bosses que les doigts sentent. <b>Do</b> est juste à gauche du groupe de deux noires, <b>mi</b> juste à droite ; <b>fa</b> est juste à gauche du groupe de trois, <b>si</b> juste à droite. <b>Ré</b> est entre les deux noires du premier groupe ; <b>sol</b> et <b>la</b>, entre celles du second.</p>
+${W.kbd({ from: 60, to: 71, title: 'Do et fa à gauche des groupes, mi et si à droite', marks: [{ m: 60 }, { m: 64 }, { m: 65 }, { m: 71 }], names: 'marks' })}
+${W.check({ title: 'À toi : sans regarder', questions: [
+  { q: 'Juste à gauche du groupe de <b>trois</b> noires ?', options: ['do', 'fa', 'si'], answer: 1, keepOrder: true, why: 'Fa est juste à gauche du groupe de trois ; si est juste à droite.' },
+  { q: 'Entre les deux noires du groupe de <b>deux</b> ?', options: ['do', 'ré', 'mi'], answer: 1, keepOrder: true, why: 'Ré est pris entre do♯ et mi♭.' },
+  { q: 'Juste à droite du groupe de trois ?', options: ['la', 'si', 'do'], answer: 1, keepOrder: true, why: 'Si, puis do juste après, à gauche du groupe de deux suivant.' },
+] })}
+${W.exo('Au piano, les yeux fermés', '<p>Pose le pouce de la main droite sur un do en sentant le groupe de deux noires ; puis sur un fa, puis sur un si. Ouvre les yeux pour vérifier. Même chose avec le cinquième doigt de la main gauche.</p>')}
+
+<h2>La main en position</h2>
+<p>Cinq doigts sur cinq notes voisines : c’est une <b>position</b>. Tant que la mélodie y reste, chaque note est déjà sous un doigt : une seconde, c’est le doigt voisin ; une tierce, on en saute un ; une quinte, du pouce au cinquième doigt. Avant de jouer, lis où se place la main (la première note, la plus haute, la plus basse) ; ensuite, ne relis plus les noms.</p>
+${W.kbd({ from: 67, to: 74, title: 'Main droite en position de sol : 1 sur sol, 5 sur ré', marks: [67, 69, 71, 72, 74].map((m, i) => ({ m, finger: i + 1 })), names: 'marks', play: 'seq' })}
+${W.check({ title: 'À toi : quel doigt ?', questions: [
+  { q: 'Main droite en position de do, pouce sur do. Quel doigt joue sol ?', options: ['3', '4', '5'], answer: 2, keepOrder: true, why: 'Do 1, ré 2, mi 3, fa 4, sol 5.' },
+  { q: 'Le doigt 2 joue ré ; la note suivante monte d’une tierce. Quel doigt ?', options: ['3', '4', '5'], answer: 1, keepOrder: true, why: 'Une tierce : on saute un doigt. De 2, on va à 4 (fa).' },
+  { q: 'Main gauche en position de do : le cinquième doigt sur do. Le pouce est sur… ?', options: ['mi', 'fa', 'sol'], answer: 2, keepOrder: true, why: 'À la main gauche, 5 sur do, 4 ré, 3 mi, 2 fa, 1 sol.' },
+] })}
+
+<h2>Les yeux restent sur la partition</h2>
+<p><b>Ne regarde pas pour vérifier</b> : tes oreilles entendent la fausse note, et un regard vers le clavier te fait perdre ta place sur la page. <b>Si la main doit changer de position</b>, lis-le d’avance ; et si tu dois regarder, un coup d’œil bref, avant, vers la note d’arrivée, puis retour à la partition.</p>
+${W.tip('L’exercice : les chaînes', '<p>Une petite mélodie dans une position, au clic. La position est indiquée au-dessus, et seul le nom de la première note est écrit. Pendant le décompte, lis le dessin ; puis joue sans t’arrêter, les yeux sur la partition. À la fin, une question : combien de fois as-tu regardé le clavier ? C’est ce chiffre qui doit baisser.</p>')}
+`,
+  },
+
+  t3: {
+    id: 'lf-t3', title: 'Lire le mouvement',
+    summary: 'Lire le chemin d’une mélodie (le sens, la taille de chaque pas) et vérifier le nom aux points d’ancrage seulement.',
+    body: W => `
+<p>Dans une mélodie, on ne lit pas chaque note : on lit le <b>chemin</b>. La première note donne le point de départ ; ensuite, chaque note est un pas ou un saut, vers le haut ou vers le bas.</p>
+
+<h2>Le sens et la taille</h2>
+<p>Pour chaque note, deux questions : <b>monte ou descend ?</b> et <b>de combien ?</b> (la forme de l’étape 1 : seconde, tierce…). Les noms ne servent qu’aux points d’ancrage.</p>
+${W.staff({ abc: 'X:1\nM:4/4\nL:1/4\nK:C\n"^sol3"G "^↑2"A "^↑2"B "^↓3"G | "^↑4"c "^↓2"B "^↓2"A "^↓2"G |]', width: 420, caption: 'On lit le chemin : ↑2, une seconde en montant ; ↓3, une tierce en descendant. Seul « sol3 » est un nom.' })}
+${W.check({ title: 'À toi : le chemin', questions: [
+  { q: 'Quel est le chemin, depuis ré3 ?', abc: st('"^ré3"D F A G |]'), abcWidth: 300, options: ['↑3 ↑3 ↓2', '↑2 ↑3 ↓2', '↑3 ↑2 ↓3'], answer: 0, keepOrder: true, why: 'Ré – fa : tierce ; fa – la : tierce (interlignes voisins) ; la – sol : seconde en descendant.' },
+  { q: 'Quelle est la dernière note ?', abc: st('"^la3"A c B e |]'), abcWidth: 300, options: ['ré4', 'mi4', 'fa4'], answer: 1, keepOrder: true, why: 'La3, ↑3 do4, ↓2 si3, ↑4 mi4.' },
+] })}
+
+<h2>Les points d’ancrage</h2>
+<p>Vérifie le nom aux <b>points d’ancrage</b> : la première note, le début de chaque mesure, l’arrivée d’un saut. Entre deux ancrages, tu suis le chemin. Si tu te perds, raccroche-toi au prochain ancrage, sans t’arrêter.</p>
+
+<h2>Changer de position</h2>
+<p>Quand le chemin sort des cinq doigts, la main se déplace. Repère-le avant de jouer : la note la plus haute et la plus basse disent quelle position prendre et où la changer. Le changement se fait sur un pas (le pouce passe, ou la main glisse) ou pendant une note longue ; un saut se prépare (étape 5).</p>
+
+<h2>Avec une armure</h2>
+<p>La forme ne change pas avec l’armure : un pas reste un pas. Lis d’abord la tonalité ; en sol majeur, chaque fa est un fa♯, et la main le sait d’avance (voir la leçon « Tonalités à trois et quatre altérations »).</p>
+${W.check({ title: 'À toi : la touche', questions: [
+  { q: 'Ré majeur : la mélodie monte par degrés depuis ré3. Quelle est la troisième note ?', abc: 'X:1\nL:1/4\nK:D\n"^ré3"D E F G |]', abcWidth: 300, options: ['fa3', 'fa♯3', 'sol3'], answer: 1, keepOrder: true, why: 'Ré, mi, fa : en ré majeur, le fa est dièse (armure). La forme est la même ; la touche est noire.' },
+] })}
+${W.tip('L’exercice : lire le mouvement', '<p>Huit mélodies jusqu’à l’octave, dans les deux clés, avec une armure jusqu’à deux altérations, au clic (♩ = 66). Seul le premier nom est écrit : pendant le décompte, lis le chemin et repère les changements de position.</p>')}
+`,
+  },
+
+  t4: {
+    id: 'lf-t4', title: 'Les sauts : mesurer, préparer, viser',
+    summary: 'Un saut ne se rattrape pas : il se mesure, il se lit d’avance, la main part tôt et vise au toucher.',
+    body: W => `
+<p>Un saut ne se rattrape pas : il se prépare. Les bons lecteurs regardent plus tôt les notes qui suivent un saut (Huovinen et al., 2018). Et sauter sans regarder dépend surtout de l’habitude des sauts eux-mêmes (Lehmann et Ericsson, 1996) : ça s’entraîne.</p>
+
+<h2>Mesurer</h2>
+<p>L’<b>octave</b>, c’est la main ouverte, du pouce au cinquième doigt ; la <b>dixième</b>, une octave et une tierce. À la main gauche, dans « basse et accord » ou dans une valse, la basse est souvent une dixième ou plus sous l’accord : lis l’écart (la forme), pas deux notes.</p>
+${W.staff({ abc: 'X:1\nM:3/4\nL:1/4\nK:C clef=bass\n"^do1"C,, [E,G,C] [E,G,C] | G,, [F,G,B,] [F,G,B,] |]', width: 380, caption: 'Une valse en do : de do1 à l’accord mi2 – sol2 – do3, une dixième ; de sol1 à fa2 – sol2 – si2, une septième.' })}
+
+<h2>Préparer</h2>
+<p>Lis le saut d’avance : pendant le décompte, et pendant que tu joues ce qui précède. <b>Pars tôt</b> : la main se déplace pendant la note d’avant, ou sur le silence, et arrive au-dessus de la touche avant de la jouer. Le geste vise la note d’arrivée, pas le trajet.</p>
+
+<h2>Viser au toucher</h2>
+<p>Les groupes de noires situent la main sans les yeux : le cinquième doigt de la main gauche trouve do juste à gauche du groupe de deux, fa juste à gauche du groupe de trois. La main tombe déjà en forme d’accord.</p>
+${W.check({ title: 'À toi', questions: [
+  { q: 'De do1 à l’accord mi2 – sol2 – do3 : quel écart entre la basse et la note du bas de l’accord ?', options: ['octave', 'dixième', 'douzième'], answer: 1, keepOrder: true, why: 'Do – mi, une octave plus haut : une octave et une tierce, soit une dixième.' },
+  { q: 'Avant un saut, si tu dois regarder, où regardes-tu ?', options: ['la note de départ', 'la note d’arrivée', 'tes doigts pendant le saut'], answer: 1, keepOrder: true, why: 'Un seul coup d’œil, avant, sur la note d’arrivée ; puis retour à la partition.' },
+] })}
+
+<h2>Ne pas vérifier</h2>
+<p>Après le saut, ne regarde pas pour vérifier : l’oreille sait. Si c’est faux, la note suivante compte davantage que la correction.</p>
+${W.tip('L’exercice : les sauts', '<p>Quatre séries pour la main gauche (basse et accord, valse), puis deux pour la main droite (sixte, octave, dixième), au clic (♩ = 66). Ce qui compte, ce sont les arrivées : la note ou l’accord qui suit un saut, juste et à l’heure.</p>')}
+`,
+  },
+
   t10: {
     id: 'lf-t10', title: 'Lire en avance',
     summary: 'Tes yeux ont déjà une seconde d’avance : il s’agit d’y loger plus de musique, en formes, et de regarder devant aux bons moments.',
