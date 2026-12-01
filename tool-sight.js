@@ -253,7 +253,7 @@ export function mountSight(el, cfg = {}) {
   el.append(frame);
 
   let items = [], sources = [], item = null, score = null, player = null, follower = null, reader = null, vk = null;
-  let prepTimer = null, mask = false, attempted = false, alive = true, loadGen = 0, noKey = false;
+  let prepTimer = null, mask = !!cfg.lookahead, attempted = false, alive = true, loadGen = 0, noKey = false;
   let st = levelState(lv);
   let bpm = 60;
 
@@ -266,7 +266,7 @@ export function mountSight(el, cfg = {}) {
   const kbBtn = btn('Clavier', 'ghost');
   const out = h('output', {}, '');
   const rng = h('input', { type: 'range', min: 30, max: 160, value: 60, 'aria-label': 'Tempo' });
-  const maskBox = h('input', { type: 'checkbox' });
+  const maskBox = h('input', { type: 'checkbox', checked: !!cfg.lookahead }); // V10 : cochée d'office dans l'étape « Lire en avance »
   const ctrl = h('div', { class: 'score-ctrl' }, prepBtn, playBtn, waitBtn, nextBtn, listenBtn, kbBtn,
     h('label', { class: 'range' }, 'Tempo', rng, out),
     h('label', { class: 'check', title: 'La mesure que tu joues s’efface : oblige à lire en avance' }, maskBox, 'Regard en avant'));
@@ -507,7 +507,7 @@ export function mountSight(el, cfg = {}) {
     markSeen();
     saveLevel(lv, st);
     store.push('stats.sight', { id: 'corpus:' + lv, ex: item.i, mode: 'tempo', bpm, at: Date.now(), accuracy: res.accuracy, precision: res.precision, extra: res.extra, meanAbsMs: res.meanAbsMs });
-    try { cfg.onResult?.({ accuracy: res.accuracy, precision: res.precision, first }); } catch (e) { console.warn(e); }
+    try { cfg.onResult?.({ accuracy: res.accuracy, precision: res.precision, first, mask, level: lv }); } catch (e) { console.warn(e); }
     const wb = worstBar(res);
     const lines = [];
     lines.push(verdict ? VERDICT[verdict] : 'Deuxième lecture : elle ne compte pas pour la progression (ce n’est plus de la lecture à vue).');

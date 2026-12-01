@@ -5,6 +5,8 @@ import { midi } from './midi.js';
 import { audio } from './audio.js';
 import { sharedMetronome } from './metronome.js';
 import { makeW, mountWidgets, ICONS, lessonToggle } from './widgets.js';
+import { renderSteps, frenchSpacing } from './steps.js';
+import { stageById as lfStage, pathLine } from './readpath.js';
 import { keyboard } from './diagrams.js';
 import { toast } from './toast.js';
 import { ensureAbcjs, mountLazy } from './lazy.js';
@@ -80,6 +82,11 @@ const routes = [
   [/^#\/outils$/, pageTools],
   [/^#\/outils\/metronome$/, () => toolPage('Métronome', 'Mesures muettes, accélération progressive, tempo tapé.', () => import('./tool-metronome-ui.js').then(m => el => m.mountMetronome(el, { title: false })), 'reglages')],
   [/^#\/outils\/lecture$/, pageLecture],
+  // V10 : « Lire par formes », le parcours de lecture (cahier des charges : claude/cdc-lecture.md)
+  [/^#\/lire$/, () => pageLire('Lire par formes', 'Lire plus vite en lisant des formes plutôt que des notes : intervalles et sauts, accords, yeux sur la partition. Huit étapes ; chacune a une technique, un exercice avec un critère et un extrait.', m => el => m.mountPathPage(el))],
+  [/^#\/lire\/etape\/([\w-]+)$/, id => { const S = lfStage(id); return pageLire(S ? `Étape ${S.n} · ${S.title}` : 'Étape', S ? S.goal : '', m => el => m.mountStagePage(el, id), true); }],
+  [/^#\/lire\/seance$/, () => pageLire('Ta séance de lecture', 'Environ dix minutes : la technique de ton étape (la première fois), son exercice, une révision, puis un extrait pour l’appliquer.', m => el => m.mountSession(el), true)],
+  [/^#\/lire\/bilan$/, () => pageLire('Bilan de lecture', 'Trois minutes : ton coup d’œil sur les intervalles, puis sur les accords, et ton empan.', m => el => m.mountBilan(el), true)],
   [/^#\/maitrise$/, () => toolPage('Fiches et exercices', 'Les chapitres que tu as cochés « À apprendre par cœur » : pour chacun, une fiche pour relire l’essentiel et de petits exercices corrigés pour vérifier que tu le sais.', () => import('./tool-mastery.js').then(m => el => m.mountMastery(el)), 'theorie')],
   [/^#\/outils\/rythme$/, () => toolPage('Rythme', 'Lire le rythme : compter, subdiviser, placer chaque attaque. Treize niveaux, des noires aux groupes irréguliers, et les rythmes de tes pièces.', () => Promise.all([import('./tool-rhythm.js'), ensureAbcjs()]).then(([m]) => el => m.mountRhythmPage(el)), 'lecture')],
   [/^#\/outils\/oreille(?:\/(jouer|parcours))?$/, pageEar],
@@ -168,7 +175,7 @@ function hubOf(hash) {
   const rules = [
     [/^#\/quinze/, 'quinze'], [/^#\/loin/, 'loin'], [/^#\/pieces?\b/, 'pieces'], [/^#\/temps/, 'temps'], [/^#\/(reglages|outils\/clavier)/, 'reglages'],
     [/^#\/(parcours|niveau\/|validation\/)/, 'parcours'], [/^#\/outils\/(technique|exercices|analyseur)/, 'technique'],
-    [/^#\/outils\/(lecture|rythme)/, 'lecture'], [/^#\/outils\/(impro|composition)/, 'impro'], [/^#\/outils\/oreille/, 'oreille'],
+    [/^#\/outils\/(lecture|rythme)/, 'lecture'], [/^#\/lire\b/, 'lecture'], [/^#\/outils\/(impro|composition)/, 'impro'], [/^#\/outils\/oreille/, 'oreille'],
     [/^#\/(outils\/theorie|maitrise|theorie\/)/, 'theorie'], [/^#\/interpretation/, 'interpretation'],
   ];
   for (const [re, k] of rules) if (re.test(h0)) return k;
@@ -310,108 +317,6 @@ function renderRich(container, bodyFn) {
   return unmount;
 }
 /**
- * Leçon en étapes (V6, leçons avec steps: true) : chaque titre h2 ouvre une étape repliable, une seule ouverte à la
- * fois. Une étape est cochée quand ses exercices sont faits (ou, sans exercice, quand on passe à la suivante).
- * Les widgets d'une étape fermée ne sont montés qu'à son ouverture. Ce qui précède le premier h2 reste visible.
- */
-function renderSteps(container, l) {
-  const { W, cfgs } = makeW();
-  container.innerHTML = l.body(W);
-  container._core = W._core.slice();
-  container._notions = W._notions.slice();
-  const heads = [...container.children].filter(x => x.tagName === 'H2');
-  if (!heads.length) { const un = mountWidgets(container, cfgs); frenchSpacing(container); return un; }
-  const key = `lessonSteps.${l.id}`;
-  const saved = store.get(key) || {};
-  const doneSet = new Set(saved.done || []);
-  const save = patch => store.set(key, { ...(store.get(key) || {}), ...patch });
-  const cleanups = [];
-  // exercices qui cochent l'étape : « À toi », construction, partition ; les séries d'entraînement restent facultatives
-  const counts = x => /\bw-(check|build|spot|clavier)\b/.test(x.className) || (/\bw-quiz\b/.test(x.className) && /^À toi/.test(((cfgs.get(x.dataset.wid || x.dataset.widLazy) || {}).cfg || {}).title || ''));
-  const steps = heads.map((hd, i) => {
-    const nodes = [];
-    let n = hd.nextElementSibling;
-    while (n && n.tagName !== 'H2') { nodes.push(n); n = n.nextElementSibling; }
-    const det = h('details', { class: 'step' });
-    const tick = h('span', { class: 'step-tick', title: 'Étape faite', hidden: !doneSet.has(i) }, '✓');
-    const sum = h('summary', {}, h('span', { class: 'step-num' }, `Étape ${i + 1}`), h('span', { class: 'step-title', html: hd.innerHTML }), tick);
-    const body = h('div', { class: 'step-body' });
-    hd.replaceWith(det);
-    det.append(sum, body);
-    nodes.forEach(x => body.append(x));
-    // V7.6 (pages allégées) : au plus deux exercices visibles, les suivants repliés à leur place ; tableaux repliés
-    const ex = [...body.querySelectorAll('[data-wid]')].filter(counts);
-    ex.slice(2).forEach(x => { const d = h('details', { class: 'encore' }, h('summary', {}, 'Encore un exercice')); x.replaceWith(d); d.append(x); });
-    body.querySelectorAll(':scope > table').forEach(t => { const d = h('details', { class: 'tbl-fold' }, h('summary', {}, 'Le tableau récapitulatif')); t.replaceWith(d); d.append(t); });
-    const exos = Math.min(2, ex.length);
-    body.querySelectorAll('[data-wid]').forEach(x => { x.dataset.widLazy = x.dataset.wid; delete x.dataset.wid; });
-    return { det, body, tick, title: hd.textContent.trim(), exos, got: new Set(), mounted: false };
-  });
-  const markDone = i => {
-    if (doneSet.has(i)) return;
-    doneSet.add(i);
-    steps[i].tick.hidden = false;
-    save({ done: [...doneSet] });
-  };
-  const mount = st => {
-    if (st.mounted) return;
-    st.mounted = true;
-    st.body.querySelectorAll('[data-wid-lazy]').forEach(x => { x.dataset.wid = x.dataset.widLazy; delete x.dataset.widLazy; });
-    cleanups.push(mountWidgets(st.body, cfgs));
-    frenchSpacing(st.body);
-  };
-  let all = false;
-  steps.forEach((st, i) => {
-    st.det.addEventListener('toggle', () => {
-      if (!st.det.open) return;
-      mount(st);
-      save({ open: i });
-      if (!all) steps.forEach((o, j) => { if (j !== i && o.det.open) o.det.open = false; });
-    });
-    // exercices de l'étape : coche quand tous ont été faits une fois
-    st.body.addEventListener('exo-done', e => {
-      const w = e.target.closest('[data-wid]');
-      if (w && !counts(w)) return;
-      if (w && w.closest('details.encore')) return; // les exercices « Encore » sont en plus
-      st.got.add(w ? w.dataset.wid : String(st.got.size));
-      if (st.got.size >= st.exos) markDone(i);
-    });
-    const foot = h('div', { class: 'step-foot' });
-    if (i < steps.length - 1) {
-      const nx = steps[i + 1];
-      const b = h('button', { class: 'btn primary step-next', type: 'button', html: `Étape suivante : <span class="step-next-t">${esc(nx.title)}</span> →` });
-      b.addEventListener('click', () => {
-        if (!st.exos) markDone(i);
-        nx.det.open = true;
-        requestAnimationFrame(() => nx.det.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-      });
-      foot.append(b);
-      if (st.exos) foot.append(h('span', { class: 'small muted' }, 'L’étape se coche quand ses exercices sont faits.'));
-    } else {
-      foot.append(h('span', { class: 'small muted' }, 'Dernière étape. Quand tout est fait, marque la leçon comme terminée, en bas de la page.'));
-      if (!st.exos) st.det.addEventListener('toggle', () => { if (st.det.open) markDone(i); });
-    }
-    st.body.append(foot);
-  });
-  // en tête : nombre d'étapes, tout ouvrir
-  const allBtn = h('button', { class: 'btn sm ghost', type: 'button' }, 'Tout ouvrir');
-  allBtn.addEventListener('click', () => {
-    all = !all;
-    allBtn.textContent = all ? 'Une étape à la fois' : 'Tout ouvrir';
-    if (all) steps.forEach(st => { st.det.open = true; });
-    else steps.forEach((st, j) => { st.det.open = j === (store.get(key)?.open ?? 0); });
-  });
-  const intro = h('div', { class: 'steps-head' }, h('span', { class: 'small' }, `${steps.length} étapes, une à la fois : une idée, un exemple, un exercice.`), allBtn);
-  steps[0].det.before(intro);
-  // d'abord ce qui est hors des étapes (les étapes fermées gardent leurs widgets en attente), puis l'étape ouverte
-  cleanups.push(mountWidgets(container, cfgs));
-  frenchSpacing(container);
-  const openIdx = Number.isInteger(saved.open) && saved.open < steps.length ? saved.open : 0;
-  steps[openIdx].det.open = true;
-  mount(steps[openIdx]);
-  return () => cleanups.forEach(fn => { try { fn(); } catch (e) { /* */ } });
-}
-/**
  * Page de pièce : comme renderRich, mais les passages (les h3 qui suivent « Les passages, un par un ») deviennent des
  * sections repliables. Une seule ouverte d'emblée (la dernière consultée, sinon la première) ; les partitions d'un
  * passage fermé ne sont dessinées qu'à son ouverture.
@@ -503,22 +408,6 @@ function essentialsCard(l, core, notions = []) {
   if (heart) card.append(h('div', { class: 'ess-heart' }, lessonToggle(l), h('span', { class: 'small muted' }, 'Coché, ce chapitre a sa fiche et ses exercices dans ', h('a', { href: '#/maitrise' }, 'Théorie › Fiches et exercices'), '.')));
   return card;
 }
-/** Typographie française : espace fine insécable avant ? ! ; : et à l'intérieur des guillemets. */
-export function frenchSpacing(root) {
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode: n => (n.parentElement && n.parentElement.closest('svg, script, style, code')) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
-  });
-  const nodes = [];
-  while (walker.nextNode()) nodes.push(walker.currentNode);
-  for (const n of nodes) {
-    const t = n.nodeValue;
-    const r = t.replace(/ ([?!;:»])/g, '\u202F$1').replace(/« /g, '«\u202F').replace(/(op\.|n°|m\.) (\d)/g, '$1\u00A0$2').replace(/(\d) n°/g, '$1\u00A0n°').replace(/(♩\.?|♪) = (\d)/g, '$1\u00A0=\u00A0$2');
-    if (r !== t) n.nodeValue = r;
-  }
-  // V8 : dans les tableaux des leçons, seules les cellules courtes restent sur une ligne (une cellule longue en une seule
-  // ligne faisait déborder la page, V7.7)
-  for (const td of root.querySelectorAll ? root.querySelectorAll('.prose table td') : []) if (td.textContent.trim().length <= 24) td.classList.add('nw');
-}
 function lessonListHTML(lessons, { levelTag = false, state = false } = {}) {
   // V7.4 : une case par leçon, pour cocher celles déjà faites (elles ne sont plus proposées dans la séance)
   return `<ul class="lesson-list">${lessons.map((l, i) => { const d = store.isDone(l.id); return `<li class="${d ? 'done' : ''}${l.prio === 2 ? ' opt' : ''}"><a href="#/lecon/${l.id}"><span class="num" data-n="${i + 1}">${d ? '✓' : i + 1}</span><span class="t"><b>${esc(l.title)}</b> ${l.prio === 2 ? '<em class="tag opt-tag">complément</em> ' : ''}${levelTag ? `<em class="tag opt-tag">niveau ${l.level.slice(1)}</em> ` : ''}${state && !d && lessonState(l) === 'en cours' ? '<em class="tag accent st-tag">en cours</em> ' : ''}<span>${esc(l.summary || '')}</span></span><span class="dur">${l.minutes ? l.minutes + ' min' : ''}</span></a><button type="button" class="ll-done" data-done="${l.id}" aria-pressed="${d}" aria-label="Leçon déjà faite : ${esc(l.title)}" title="${d ? 'Décocher' : 'Cocher : déjà faite (elle ne sera plus proposée dans la séance)'}"><span class="ll-box"></span></button></li>`; }).join('')}</ul>`;
@@ -583,6 +472,7 @@ function pageHome() {
   $('#domGrid', page).append(...domainTiles(L));
   // nouveautés de la version, montrées une fois
   const NEWS = {
+    '10.0': '<ul><li><b>Lire par formes</b> (page Lecture à vue) : un parcours de huit étapes pour lire plus vite les intervalles et les sauts, les accords, et garder les yeux sur la partition. Chaque étape a une technique (la forme d’un intervalle, « la fondamentale est juste au-dessus du trou », lire en avance…), un exercice avec un critère, puis un extrait pour l’appliquer. Une séance d’un bouton, environ dix minutes, quand tu veux.</li><li><b>Le coup d’œil</b> : un intervalle ou un accord s’affiche un instant, puis se cache, et tu le joues. Le temps d’affichage raccourcit quand tu réussis ; il se stabilise là où tu réussis environ 85 % des formes : c’est ton coup d’œil, en millisecondes. Après une erreur, la forme revient avec le conseil qui correspond. Sans piano, on répond par des boutons.</li><li><b>La photo</b> : une mesure vue deux secondes, jouée de mémoire ; une note de plus après chaque réussite. Elle mesure ton empan.</li><li><b>Un bilan de trois minutes</b> pour commencer : il valide d’office les étapes que tu maîtrises déjà. Les étapes 1, 2 et 7 sont prêtes ; les autres (sauts, chaînes, enchaînements d’accords, formules) arrivent avec les versions 10.1 et 10.2.</li></ul>',
     '9.2': '<ul><li><b>L’oreille entre dans tes 15 minutes</b>, sans minute de plus : une question sur cinq de la minute de réflexes (bloc B) fait entendre l’accord de la tonique du jour, puis une note de la tonalité, à rejouer (n’importe quelle octave). On commence par les notes de l’accord (1, 5, 3) ; une note s’ajoute quand 8 des 10 dernières réponses sont justes, dans l’ordre de « Trouve la note ». Le nombre de notes en jeu figure dans « Le cycle, en chiffres ».</li></ul>',
     '9.1': '<ul><li><b>Leçons d’improvisation</b> : quand tu joues la main gauche sur une formule, l’appli vérifie aussi son rythme (à titre indicatif) ; si elle suit la droite, s’arrête ou se décale, elle te renvoie vers l’échelle de coordination.</li><li><b>Lecture à vue</b> : pendant la préparation, un accord de la main gauche à nommer, dans les 15 minutes (ailleurs, après la leçon des fonctions).</li><li><b>Tes pièces</b> : « Ton analyse » dans chaque section de la carte de la pièce (les accords et leurs degrés, les cadences, ce qui revient), à noter avant d’apprendre, puis le test des repères. Une section nouvelle te le demande d’abord.</li><li><b>Rythme</b> : le Défi éclair des cellules (les seize façons de remplir un temps de doubles croches), aussi dans l’onglet Rythme ; niveau 14 : tes pièces à deux mains (op. 55, op. 15, Prélude op. 28 n° 4, Valse op. 70 n° 2).</li><li><b>Cartes du jour</b> : les réflexes de ton cycle d’abord, puis ceux des cycles passés. Dans le bloc B, les réflexes mêlent aussi les tonalités des cycles passés et indiquent le chapitre à relire après une erreur.</li></ul>',
     '9.0': '<ul><li><b>Tes 15 minutes</b>, en tête de l’accueil : trois blocs de cinq minutes avant tes morceaux, sur le matériel d’un cycle de trois semaines (le premier : les accords et la main gauche, en do majeur puis en la mineur). Un minuteur les enchaîne ; chaque bloc reprend le lendemain là où tu en étais.</li><li><b>A. Rythme à deux mains</b> : la main gauche tient le temps, puis joue sa formule ; la droite lit le rythme. L’appli vérifie chaque main et montre si tu accélères. Le clic s’allège par étapes ; « Temps par temps » et « Par couches » aident pour les rythmes serrés. Trois niveaux de plus : changer d’unité, sextolets, groupes irréguliers.</li><li><b>B. Réflexes et accords</b> : une minute de réflexes chronométrés (armure, degré à jouer, cadence entendue), une minute d’accords lus dans la tonalité (avec l’armure, renversés, leur degré affiché après ta réponse), puis un extrait de même armure. Un jour sur trois, ta pièce de lecture.</li><li><b>C. L’échelle de coordination</b> : improviser à deux mains, une difficulté à la fois. L’appli voit maintenant, mesure par mesure, une main gauche entraînée par la droite, arrêtée pendant une note tenue ou décalée.</li><li>« Le cycle en chiffres » : ton premier jour face à aujourd’hui. La séance et tout le reste de l’appli ne changent pas.</li></ul>',
@@ -658,13 +548,13 @@ function domainTiles(L) {
   const ni = LEVELS.filter(lv => !lv.locked).flatMap(lv => lessonsOf(lv.id, 'interpretation')).find(l => !store.isDone(l.id) && l.prio !== 2);
   tile('interpretation', ni ? ni.title : 'Toutes les leçons faites');
   const lv = store.get('sight.level') || (L.id === 'n2' ? '2' : '1rh');
-  const sLect = tile('lecture', `Extraits ${{ '1rh': 'niveau 1, main droite', '1lh': 'niveau 1, main gauche' }[lv] || 'niveau ' + lv}`);
+  const sLect = tile('lecture', pathLine() || `Extraits ${{ '1rh': 'niveau 1, main droite', '1lh': 'niveau 1, main gauche' }[lv] || 'niveau ' + lv}`);
   const im = improNext(L);
   tile('impro', im ? `${im.l.title} : ${im.text}` : 'Jeu libre et carnet de formules');
   const sEar = tile('oreille', '');
   const sTh = tile('theorie', '');
   import('./piecemap.js').then(pm => { const pr = pm.pieceProgress(L.piece); if (pr) sPiece.textContent = `${PIECES[L.piece].title} · ${pr.atTempo}/${pr.total} sections au tempo`; }).catch(() => {});
-  import('./tool-warmup.js').then(m => { const w = m.warmupStatus(); if (w.done >= w.total) sLect.textContent = 'Échauffement fait aujourd’hui · ' + sLect.textContent.toLowerCase(); }).catch(() => {});
+  if (!pathLine()) import('./tool-warmup.js').then(m => { const w = m.warmupStatus(); if (w.done >= w.total) sLect.textContent = 'Échauffement fait aujourd’hui · ' + sLect.textContent.toLowerCase(); }).catch(() => {});
   import('./tool-earfind.js').then(m => { sEar.textContent = m.earFindLine(); }).catch(() => { sEar.textContent = 'Trouve la note'; });
   import('./tool-cards.js').then(m => m.deckSummary()).then(r => {
     sTh.textContent = r && r.due ? `${r.due} carte${r.due > 1 ? 's' : ''} à revoir` : r && r.fresh ? `${r.fresh} carte${r.fresh > 1 ? 's' : ''} nouvelle${r.fresh > 1 ? 's' : ''} · défi du jour` : 'Cartes, défi du jour, chapitres';
@@ -1099,7 +989,10 @@ function pageTheoryPlay(kind, sub = null) {
 function pageLecture() {
   const page = h('div', { class: 'page' });
   page.innerHTML = crumbs([{ label: 'Accueil', href: '#/' }, { label: 'Lecture à vue' }]) + hubHead('lecture', 'Trois minutes d’échauffement (le rythme, puis deux exercices d’une minute), puis de vrais extraits du répertoire (Bach, Diabelli, Burgmüller, Schumann…) : prépare-toi 30 secondes, puis joue sans t’arrêter. La difficulté s’ajuste à tes résultats.');
-  page.insertAdjacentHTML('beforeend', `<div class="hub-links">${hubLink('#/outils/rythme', 'rythme', 'Rythme', 'Treize niveaux, des noires aux groupes irréguliers, et les rythmes de tes pièces')}${hubLink('#cours-lecture', 'book', 'Les leçons', 'La méthode de lecture, niveau par niveau')}</div>`);
+  page.insertAdjacentHTML('beforeend', `<div class="hub-links">${hubLink('#/lire', 'lecture', 'Lire par formes', 'Le parcours : intervalles et sauts, accords, yeux sur la partition')}${hubLink('#/outils/rythme', 'rythme', 'Rythme', 'Treize niveaux, des noires aux groupes irréguliers, et les rythmes de tes pièces')}${hubLink('#cours-lecture', 'book', 'Les leçons', 'La méthode de lecture, niveau par niveau')}</div>`);
+  const lfHost = h('div', { class: 'lf-host' });
+  page.append(lfHost);
+  import('./tool-readpath.js').then(m => { if (page.isConnected) { m.mountPathCard(lfHost); } }).catch(e => console.warn(e));
   const host = h('div', { class: 'w' });
   page.append(host);
   page.insertAdjacentHTML('beforeend', `<div class="section-title mt-3" id="cours-lecture"><h2>Les leçons de lecture à vue</h2></div>` + moduleIndexHTML('lecture'));
@@ -1123,6 +1016,16 @@ function hubHead(k, lead) {
 /** Un lien vers une sous-page d'un domaine (Rythme, Exercices, Composition…). */
 function hubLink(href, icon, title, txt) {
   return `<a class="hub-link" href="${href}">${ico(icon)}<span><b>${esc(title)}</b><small>${esc(txt)}</small></span></a>`;
+}
+/** Les pages du parcours « Lire par formes » (V10) : fil d'Ariane Accueil › Lecture à vue › Lire par formes › page. */
+function pageLire(title, lead, mount, sub = false) {
+  const page = h('div', { class: 'page lf' });
+  page.innerHTML = crumbs([{ label: 'Accueil', href: '#/' }, { label: 'Lecture à vue', href: '#/outils/lecture' }, sub ? { label: 'Lire par formes', href: '#/lire' } : null, { label: sub ? title.replace(/ · .*$/, '') : title }].filter(Boolean))
+    + `<div class="page-head"><h1>${esc(title)}</h1>${lead ? `<p class="lead">${esc(lead)}</p>` : ''}</div>`;
+  const host = h('div', { class: 'w' });
+  page.append(host);
+  main.append(page);
+  return mountLazy(host, () => import('./tool-readpath.js').then(mount));
 }
 /** Une page d'outil ; `parent` : le domaine dont elle fait partie (fil d'Ariane et menu). */
 function toolPage(title, lead, load, parent = null) {
@@ -1621,3 +1524,5 @@ boot();
 
 initUpdates();
 requestPersistence();
+
+export { frenchSpacing };
