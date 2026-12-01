@@ -1,7 +1,7 @@
 // V11 « L'essentiel » : les leçons d'improvisation, raccourcies (trois exercices au plus, peu de texte).
 // Généré par outils/impro_v11.mjs depuis n1-impro.js et n2-impro.js (V10.2) : mêmes identifiants de leçons et
 // d'exercices, la progression est gardée. Les leçons complètes (tous les exercices, « Pourquoi ça marche », écoutes,
-// erreurs fréquentes) sont dans l'historique du dépôt (étiquette v10.2).
+// erreurs fréquentes) sont dans l'historique du dépôt (branche sauvegarde-v10.2).
 export default [
  {
   "id": "n1-im-lancer",

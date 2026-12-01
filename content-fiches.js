@@ -1,7 +1,7 @@
 // V11 « L'essentiel » : les fiches de théorie (l'essentiel de douze chapitres, et leurs exercices).
 // Généré par outils/fiches_v11.mjs depuis n1-theorie.js et n2-theorie.js (V10.2), comme lessonData() de l'ancien
 // tool-mastery.js : notions clés au niveau 1 ; « À retenir », pièges, questions et séries au niveau 2. Les chapitres
-// complets sont dans l'historique du dépôt (étiquette v10.2).
+// complets sont dans l'historique du dépôt (branche sauvegarde-v10.2).
 export const FICHES = [
  {
   "id": "n1-th-armures",

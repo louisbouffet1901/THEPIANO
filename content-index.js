@@ -1,6 +1,6 @@
 // V11 « L'essentiel » : l'index se réduit aux leçons d'improvisation (content-impro.js, trois exercices au plus).
 // Les niveaux, les pièces et les leçons des autres domaines sont retirés ; ils restent dans l'historique du dépôt
-// (étiquette v10.2). Chargé seulement par les pages d'improvisation et par tool-paliers.js.
+// (branche sauvegarde-v10.2). Chargé seulement par les pages d'improvisation et par tool-paliers.js.
 import IMPRO from './content-impro.js';
 
 export const IMPRO_LESSONS = IMPRO;

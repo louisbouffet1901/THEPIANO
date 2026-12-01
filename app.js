@@ -2,7 +2,7 @@
 // Quatre domaines : Lecture à vue (extraits, coup d'œil), Tes 15 minutes, Improvisation (leçons de trois exercices au plus,
 // accompagnateur libre), Théorie (douze fiches). Le reste de la V10.2 (pièces, technique, interprétation, oreille, séance,
 // temps de piano, Loin du piano, parcours « Lire par formes », cartes, défis, composition…) est retiré ; il reste dans
-// l'historique du dépôt (étiquette v10.2). Les données de progression ne sont pas touchées.
+// l'historique du dépôt (branche sauvegarde-v10.2). Les données de progression ne sont pas touchées.
 import { h, esc, $, noteNameFr, INFORMANCE } from './util.js';
 import { store } from './store.js';
 import { midi } from './midi.js';
