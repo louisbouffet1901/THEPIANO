@@ -2178,3 +2178,5 @@ h3.lesson-group { font-size: 14px; font-weight: 650; color: var(--text-2); margi
 .cd-status { min-height: 20px; text-align: center; }
 .cd-ask { padding: 12px 14px; background: var(--surface-2); border-radius: var(--radius-sm); margin: 6px 0; }
 .cd-ask p { margin: 0 0 8px; }
+/* V10.2 : coup d'œil à deux mains et formules */
+.glance.gl-two .gl-staff { min-height: 210px; }

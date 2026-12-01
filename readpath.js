@@ -20,7 +20,7 @@ export const confKey = c => Object.keys(c).sort().map(k => `${k}=${c[k]}`).join(
 export const INT_KEY = confKey(INT_CONF);
 export const CHORD_KEY = confKey(CHORD_CONF);
 /** Seuils de départ (cahier des charges, § 3.4), à recaler après le premier bilan. */
-export const THR = { intervals: 600, chords: 800 };
+export const THR = { intervals: 600, chords: 800, deuxmains: 1000 };
 /** Photo : l'empan visé (notes retenues d'un regard de deux secondes). */
 export const SPAN_GOAL = 7;
 /** Nombre minimal de réponses pour qu'une minute de coup d'œil compte. */
@@ -39,7 +39,7 @@ export const STAGES = [
     ex: { kind: 'glance', what: 'intervals', conf: INT_CONF },
     crit: [{ kind: 'days', need: 2, text: `coup d’œil de ${THR.intervals} ms ou moins, au piano`,
       test: r => r.kind === 'glance' && r.what === 'intervals' && r.key === INT_KEY && r.input === 'midi' && r.n >= MIN_ITEMS && r.thr <= THR.intervals }],
-    excerpt: { levels: ['2'], level: '2', q: 'Où sont les plus grands intervalles ? Repère-les, puis lis-les comme des formes.' },
+    excerpt: { levels: ['2'], level: '2', feature: 'sauts', q: 'Où sont les plus grands intervalles ? Repère-les, puis lis-les comme des formes.' },
     lessons: ['n1-l2'],
   },
   {
@@ -48,7 +48,7 @@ export const STAGES = [
     ex: { kind: 'glance', what: 'chords', conf: CHORD_CONF },
     crit: [{ kind: 'days', need: 2, text: `coup d’œil de ${THR.chords} ms ou moins, au piano`,
       test: r => r.kind === 'glance' && r.what === 'chords' && r.key === CHORD_KEY && r.input === 'midi' && r.n >= MIN_ITEMS && r.thr <= THR.chords }],
-    excerpt: { levels: ['3'], level: '3', q: 'Repère les accords. Un trou dans la pile ? La fondamentale est juste au-dessus.' },
+    excerpt: { levels: ['3'], level: '3', feature: 'accords', q: 'Repère les accords. Un trou dans la pile ? La fondamentale est juste au-dessus.' },
     lessons: ['n1-l4'],
   },
   {
@@ -66,7 +66,7 @@ export const STAGES = [
     ex: { kind: 'chain', level: 4 },
     crit: [{ kind: 'days', need: 2, text: '6 chaînes sur 8 au tempo 66, au piano',
       test: r => r.kind === 'chain' && r.level === 4 && r.input === 'midi' && r.n >= 8 && r.good >= 6 }],
-    excerpt: { levels: ['2'], level: '2', q: 'Lis le dessin de chaque main : où monte-t-elle, où saute-t-elle, où change-t-elle de position ?' },
+    excerpt: { levels: ['2'], level: '2', feature: 'sauts', q: 'Lis le dessin de chaque main : où monte-t-elle, où saute-t-elle, où change-t-elle de position ?' },
     lessons: ['n1-l2'],
   },
   {
@@ -75,12 +75,17 @@ export const STAGES = [
     ex: { kind: 'leaps', level: 5 },
     crit: [{ kind: 'days', need: 2, text: '85 % d’arrivées justes et à l’heure au tempo 66, au piano, en regardant le clavier deux fois au plus',
       test: r => r.kind === 'leaps' && r.input === 'midi' && r.n >= 6 && r.landAcc >= 0.85 && r.looks != null && r.looks <= 1 }],
-    excerpt: { levels: ['3', '4'], level: '3', q: 'Repère les sauts avant de jouer, surtout à la main gauche ; pendant le jeu, pars tôt et vise au toucher.' },
+    excerpt: { levels: ['3', '4'], level: '3', feature: 'sauts', q: 'Repère les sauts avant de jouer, surtout à la main gauche ; pendant le jeu, pars tôt et vise au toucher.' },
     lessons: ['n2-l4'],
   },
   {
-    n: 6, id: 'tonalite', axis: 'chord', built: '10.2', title: 'L’accord dans la tonalité',
+    n: 6, id: 'tonalite', axis: 'chord', built: '10.2', title: 'L’accord dans la tonalité', tech: 't6',
     goal: 'Lire les accords par leur degré, et ne relire que ce qui bouge d’un accord au suivant.',
+    ex: { kind: 'chain', level: 6 },
+    crit: [{ kind: 'days', need: 2, text: '6 enchaînements au tempo 60, 90 % d’accords justes, au piano',
+      test: r => r.kind === 'prog' && r.input === 'midi' && r.n >= 6 && r.chordAcc >= 0.9 }],
+    excerpt: { levels: ['3'], level: '3', feature: 'accords', q: 'Lis l’armure, puis la basse de chaque accord : quel degré ? D’un accord au suivant, qu’est-ce qui bouge ?' },
+    lessons: ['n1-l4'],
   },
   {
     n: 7, id: 'avance', axis: 'eyes', built: '10.0', title: 'Lire en avance', tech: 't10',
@@ -96,8 +101,17 @@ export const STAGES = [
     lessons: ['n2-l4'],
   },
   {
-    n: 8, id: 'deuxmains', axis: 'chord', built: '10.2', title: 'À deux mains, les formules',
+    n: 8, id: 'deuxmains', axis: 'chord', built: '10.2', title: 'À deux mains, les formules', tech: 't8',
     goal: 'Lire la basse puis la forme de la main droite ; lire une formule comme un accord étalé.',
+    ex: { kind: 'glance', what: 'deuxmains', conf: {} },
+    crit: [
+      { kind: 'days', need: 2, text: `coup d’œil de ${THR.deuxmains} ms ou moins, au piano`,
+        test: r => r.kind === 'glance' && r.what === 'deuxmains' && r.input === 'midi' && r.n >= MIN_ITEMS && r.thr <= THR.deuxmains },
+      { kind: 'count', need: 3, text: '3 extraits à accords réussis (80 % ou plus, première lecture)',
+        test: r => r.kind === 'excerpt' && r.stage === 'deuxmains' && r.first !== false && r.accuracy >= 0.8 },
+    ],
+    excerpt: { levels: ['3', '4'], level: '3', feature: 'accords', q: 'Lis de bas en haut : la basse, puis la forme de la main droite. Une formule de main gauche ? Cherche l’accord qu’elle étale.' },
+    lessons: ['n1-l4', 'n2-l1'],
   },
 ];
 export const AXES = { int: 'Intervalles et sauts', chord: 'Accords', eyes: 'Yeux sur la partition' };
@@ -285,11 +299,12 @@ export function dailyMetrics(days = 60, now = Date.now()) {
   for (const r of read().runs || []) {
     if (r.at < since) continue;
     const k = dayKey(r.at);
-    const o = by.get(k) || { day: k, intervals: null, chords: null, span: null, chain3: null, chain4: null, leaps: null, looks: null };
+    const o = by.get(k) || { day: k, intervals: null, chords: null, deuxmains: null, span: null, chain3: null, chain4: null, leaps: null, prog: null, looks: null };
     if (r.kind === 'glance' && Number.isFinite(r.thr) && r.n >= 8) o[r.what] = o[r.what] == null ? r.thr : Math.min(o[r.what], r.thr);
     if (r.kind === 'photo' && Number.isFinite(r.span)) o.span = o.span == null ? r.span : Math.max(o.span, r.span);
     if (r.kind === 'chain' && r.n) { const kk = `chain${r.level}`; o[kk] = Math.max(o[kk] ?? 0, r.good / r.n); }
     if (r.kind === 'leaps' && Number.isFinite(r.landAcc)) o.leaps = Math.max(o.leaps ?? 0, r.landAcc);
+    if (r.kind === 'prog' && Number.isFinite(r.chordAcc)) o.prog = Math.max(o.prog ?? 0, r.chordAcc);
     if (r.looks != null) o.looks = o.looks == null ? r.looks : Math.min(o.looks, r.looks);
     by.set(k, o);
   }

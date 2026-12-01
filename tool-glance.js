@@ -63,6 +63,7 @@ const INV_NAMES = ['état fondamental', '1er renversement', '2e renversement', '
 const LETTERS = ['do', 'ré', 'mi', 'fa', 'sol', 'la', 'si'];
 
 export function categories(what, conf) {
+  if (what === 'deuxmains') return ['spread', 'spread6', 'alberti', 'valse', 'arpege'].map(type => ({ type }));
   if (what === 'intervals') {
     const sizes = conf.sizes === '2-8' ? [2, 3, 4, 5, 6, 7, 8] : [2, 3, 4, 5];
     const modes = conf.mode === 'both' ? [false, true] : [conf.mode === 'harm'];
@@ -74,8 +75,10 @@ export function categories(what, conf) {
   if (conf.sev) for (const inv of (conf.inv === 'all' ? [0, 1, 2, 3] : [0])) out.push({ type: '7', inv });
   return out;
 }
-const catKey = (what, c) => (what === 'intervals' ? `i${c.size}${c.harm ? 'h' : 'm'}` : `c${c.type}${c.inv}`);
+const catKey = (what, c) => (what === 'deuxmains' ? `d-${c.type}` : what === 'intervals' ? `i${c.size}${c.harm ? 'h' : 'm'}` : `c${c.type}${c.inv}`);
+const TWO_LABEL = { spread: 'accords à deux portées', spread6: 'accords à deux portées, la tierce à la basse', alberti: 'basses d’Alberti', valse: 'valses', arpege: 'arpèges' };
 export function catLabel(key) {
+  if (key.startsWith('d-')) return TWO_LABEL[key.slice(2)] || key;
   let m = key.match(/^i(\d)([hm])$/);
   if (m) return `${IV_PLURAL[m[1]]} ${m[2] === 'h' ? 'ensemble' : 'l’une après l’autre'}`;
   m = key.match(/^c([Mmd7])(\d)$/);
@@ -94,9 +97,79 @@ function chooseCat(cats, stats, lastKey, what, rnd = Math.random) {
   return cats[cats.length - 1];
 }
 export function genItem(what, conf, cat, rnd = Math.random) {
+  if (what === 'deuxmains') { const t = genTwoHands(cat, rnd); return t && { ...t, key: catKey(what, cat) }; }
   const it = what === 'intervals' ? genInterval(conf, cat, rnd) : genChord(conf, cat, rnd);
   if (!it) return null;
   return { ...it, key: catKey(what, cat), midis: it.notes.map(midiOf).sort((a, b) => a - b) };
+}
+
+/* ------------------------------------------------------------------ */
+/* Étape 8 : accords à deux portées et formules de main gauche          */
+/* ------------------------------------------------------------------ */
+// degrés diatoniques (do4 = 28) ; tonalités do, sol, fa majeur
+const TK = {
+  C: { l: 0, abc: 'C', name: 'do majeur', alt: [0, 0, 0, 0, 0, 0, 0] },
+  G: { l: 4, abc: 'G', name: 'sol majeur', alt: [0, 0, 0, 1, 0, 0, 0] },
+  F: { l: 3, abc: 'F', name: 'fa majeur', alt: [0, 0, 0, 0, 0, 0, -1] },
+};
+const ST7 = [0, 2, 4, 5, 7, 9, 11];
+const tLet = d => ((d % 7) + 7) % 7;
+const tMidi = (d, K) => (Math.floor(d / 7) + 1) * 12 + ST7[tLet(d)] + K.alt[tLet(d)];
+const tAbc = d => { const o = Math.floor(d / 7), L = 'CDEFGAB'[tLet(d)]; return o >= 5 ? L.toLowerCase() + "'".repeat(o - 5) : L + ','.repeat(Math.max(0, 4 - o)); };
+const tName = (d, K) => `${LETTERS[tLet(d)]}${K.alt[tLet(d)] === 1 ? '♯' : K.alt[tLet(d)] === -1 ? '♭' : ''}`;
+const DEG2 = [['I', 0], ['IV', 3], ['V', 4], ['vi', 5], ['ii', 1]];
+const QUALITY = { I: 'majeur', IV: 'majeur', V: 'majeur', vi: 'mineur', ii: 'mineur' };
+/** Un accord à deux portées (basse et forme de la main droite) ou une mesure de formule de main gauche. */
+export function genTwoHands(cat, rnd = Math.random) {
+  const kk = ['C', 'G', 'F'][Math.floor(rnd() * 3)];
+  const K = TK[kk];
+  const [deg, off] = DEG2[Math.floor(rnd() * DEG2.length)];
+  const r = K.l + off; // fondamentale (lettre, sans octave)
+  const rootName = tName(r, K);
+  const chordName = `${rootName} ${QUALITY[deg]} (${deg} en ${K.name})`;
+  const triad = d0 => [d0, d0 + 2, d0 + 4];
+  if (cat.type === 'spread' || cat.type === 'spread6') {
+    // main droite : accord serré entre mi4 et sol5, renversement au hasard ; basse : fondamentale (ou tierce) mi2 – ré3
+    let rh = null;
+    for (let k = 0; k < 20 && !rh; k++) {
+      const inv = Math.floor(rnd() * 3);
+      const base = triad(28 + tLet(r));
+      let ns = base.map((d, i) => (i < inv ? d + 7 : d)).sort((a, b) => a - b);
+      while (ns[0] < 30) ns = ns.map(d => d + 7);
+      while (ns[2] > 39) ns = ns.map(d => d - 7);
+      if (ns[0] >= 30 && ns[2] <= 39) rh = ns;
+    }
+    const bassL = tLet(r + (cat.type === 'spread6' ? 2 : 0));
+    let bass = 14 + bassL; // octave 2
+    if (bass < 16) bass += 7; // pas sous mi2
+    const midis = [tMidi(bass, K), ...rh.map(d => tMidi(d, K))];
+    const abc = `X:1\nL:1/4\nK:${K.abc}\n%%score {RH | LH}\nV:RH clef=treble\nV:LH clef=bass\n[V:RH] [${rh.map(tAbc).join('')}]4 |]\n[V:LH] ${tAbc(bass)}4 |]`;
+    return { kind: 'twohands', type: cat.type, judge: 'exact', flats: kk === 'F', midis: midis.slice().sort((a, b) => a - b), abc, root: { l: tLet(r) }, bassL,
+      text: `${chordName}${cat.type === 'spread6' ? ', la tierce à la basse' : ''}`, render: { staffwidth: 170, scale: 1.7 } };
+  }
+  // formules : main gauche, accord à l'octave 3 (do3 = 21)
+  const r3 = 21 + tLet(r) - (tLet(r) > 4 ? 7 : 0); // fondamentale entre la2 et sol3
+  let notes, abc;
+  if (cat.type === 'alberti') {
+    const [a, b, c] = triad(r3);
+    notes = [a, c, b, c, a, c, b, c];
+    abc = `X:1\nM:4/4\nL:1/8\nK:${K.abc} clef=bass\n${tAbc(a)}${tAbc(c)} ${tAbc(b)}${tAbc(c)} ${tAbc(a)}${tAbc(c)} ${tAbc(b)}${tAbc(c)} |]`;
+  } else if (cat.type === 'valse') {
+    const b0 = r3 - 7;
+    const ch = [r3 + 2, r3 + 4];
+    notes = [b0, ...ch, ...ch];
+    abc = `X:1\nM:3/4\nL:1/4\nK:${K.abc} clef=bass\n${tAbc(b0)} [${ch.map(tAbc).join('')}] [${ch.map(tAbc).join('')}] |]`;
+  } else {
+    const b0 = r3 - 7;
+    const seq = [b0, b0 + 4, b0 + 7, b0 + 9, b0 + 11, b0 + 9, b0 + 7, b0 + 4];
+    notes = seq;
+    abc = `X:1\nM:4/4\nL:1/8\nK:${K.abc} clef=bass\n${seq.slice(0, 4).map(tAbc).join('')} ${seq.slice(4).map(tAbc).join('')} |]`;
+  }
+  const midis = notes.map(d => tMidi(d, K));
+  const pcs = [...new Set(midis.map(m => ((m % 12) + 12) % 12))].sort((x, y) => x - y);
+  const FN = { alberti: 'basse d’Alberti', valse: 'valse', arpege: 'arpège' };
+  return { kind: 'twohands', type: cat.type, judge: 'pcs', flats: kk === 'F', midis, pcs, abc, root: { l: tLet(r) }, seq: midis,
+    text: `${FN[cat.type]} sur l’accord de ${chordName}`, render: { staffwidth: 260, scale: 1.5 } };
 }
 
 /* ------------------------------------------------------------------ */
@@ -118,13 +191,16 @@ export const HINTS = {
   disposition: 'Les bonnes notes, pas la bonne disposition : joue ce qui est écrit, du bas vers le haut.',
   incomplet: 'Pose toutes les notes d’un seul geste, sans les chercher une à une.',
   note: 'Une note de l’accord était fausse : lis la note du bas, puis la forme (trois notes empilées, ou un trou), sans relire chaque note.',
+  basse: 'Lis d’abord la basse, sur la portée du bas ; puis la forme de la main droite.',
+  basse6: 'La basse est ici la tierce : la fondamentale se lit dans la forme de la main droite (la note du bas si les trois sont empilées, sinon juste au-dessus du trou).',
+  formule: 'Regroupe les notes de la mesure : elles forment un accord. Empile-les en tierces ; la note du bas de la pile est la fondamentale. Joue cet accord plaqué.',
   tard: 'Trop tard : réponds dès que la forme est cachée, même si tu doutes. Le doute fait partie de l’exercice.',
 };
 const HINT_SHORT = {
   'sept-oct': 'septième jouée comme une octave', 'oct-sept': 'octave jouée comme une septième', parite: 'intervalle pair et impair confondus',
   taille: 'taille d’intervalle', octave: 'bonne forme, mauvaise octave', appui: 'note d’appui fausse', sens: 'sens de l’intervalle',
   alter: 'touche noire en trop', qualite: 'altération', renv: 'renversement lu comme un état fondamental', fond: 'état fondamental mal lu',
-  sept: 'septième renversée', note: 'une note de l’accord', disposition: 'disposition de l’accord', incomplet: 'accord incomplet', tard: 'réponse trop tardive',
+  sept: 'septième renversée', note: 'une note de l’accord', basse: 'basse mal lue', basse6: 'tierce à la basse', formule: 'accord de la formule', disposition: 'disposition de l’accord', incomplet: 'accord incomplet', tard: 'réponse trop tardive',
 };
 /** Taille approchée d'un écart en demi-tons (sans l'orthographe des notes jouées). */
 export function sizeOfSemis(d) {
@@ -146,6 +222,13 @@ export function diagnosePlayed(it, played, conf = {}) {
   const P = [...new Set(played)].sort((a, b) => a - b);
   const E = it.midis;
   if (!played.length) return 'tard';
+  if (it.kind === 'twohands') {
+    if (it.judge === 'pcs') return 'formule';
+    if (P.length < E.length) return 'incomplet';
+    const pcOf = m => ((m % 12) + 12) % 12;
+    if (pcOf(P[0]) !== pcOf(E[0])) return it.type === 'spread6' ? 'basse6' : 'basse';
+    return 'note';
+  }
   if (it.kind === 'intervals') {
     if (P.length < 2) return 'incomplet';
     const [e0, e1] = E, d = e1 - e0;
@@ -187,6 +270,7 @@ export function diagnosePlayed(it, played, conf = {}) {
 }
 /** Classe une réponse fausse donnée par un bouton (taille de l'intervalle, ou lettre de la fondamentale). */
 export function diagnoseButton(it, value) {
+  if (it.kind === 'twohands') return it.judge === 'pcs' ? 'formule' : it.type === 'spread6' && value === it.bassL ? 'basse6' : 'basse';
   if (it.kind === 'intervals') {
     if (it.size === 7 && value === 8) return 'sept-oct';
     if (it.size === 8 && value === 7) return 'oct-sept';
@@ -200,6 +284,7 @@ export function diagnoseButton(it, value) {
 }
 /** La bonne réponse, en mots. */
 export function answerText(it) {
+  if (it.kind === 'twohands') return it.text;
   const notes = it.order.map(nameOf).join(' – ');
   if (it.kind === 'intervals') return `${notes} : une ${IV_NAMES[it.size]}${it.harm ? '' : midiOf(it.order[1]) > midiOf(it.order[0]) ? ' montante' : ' descendante'}`;
   const root = `${LETTERS[it.root.l]}${it.root.a === 1 ? '♯' : it.root.a === -1 ? '♭' : ''}`;
@@ -209,18 +294,19 @@ export function answerText(it) {
 /* ------------------------------------------------------------------ */
 /* Le widget                                                            */
 /* ------------------------------------------------------------------ */
-const TITLES = { intervals: 'Coup d’œil · intervalles', chords: 'Coup d’œil · accords' };
-const SUBS = { intervals: 'la forme s’affiche un instant, puis se cache : joue-la', chords: 'l’accord s’affiche un instant, puis se cache : pose-le d’un geste' };
+const TITLES = { intervals: 'Coup d’œil · intervalles', chords: 'Coup d’œil · accords', deuxmains: 'Coup d’œil · deux mains et formules' };
+const SUBS = { intervals: 'la forme s’affiche un instant, puis se cache : joue-la', chords: 'l’accord s’affiche un instant, puis se cache : pose-le d’un geste',
+  deuxmains: 'un accord à deux portées ou une mesure de main gauche : joue l’accord' };
 
 /**
  * opts : { what: 'intervals' | 'chords', conf, stage (id de l'étape), bare, title, record (false : le résultat n'est
  * pas enregistré, le bilan s'en charge), fixedStart (départ à 1,5 s : le bilan), onFinish(res, { validated }) }
  */
 export function mountGlance(el, opts = {}) {
-  const what = opts.what === 'chords' ? 'chords' : 'intervals';
+  const what = ['chords', 'deuxmains'].includes(opts.what) ? opts.what : 'intervals';
   const conf = opts.conf || (what === 'intervals' ? { clef: 'both', sizes: '2-8', mode: 'both', acc: false } : { hand: 'both', inv: 'all', sev: true, acc: false });
   const S = opts.stage ? stageById(opts.stage) : null;
-  const frame = h('div', { class: 'w-frame notespeed glance' + (opts.bare ? ' ns-bare' : '') });
+  const frame = h('div', { class: 'w-frame notespeed glance' + (what === 'deuxmains' ? ' gl-two' : '') + (opts.bare ? ' ns-bare' : '') });
   const body = h('div', { class: 'w-body' });
   if (!opts.bare) frame.append(h('div', { class: 'w-head' }, h('span', { class: 'w-title' }, opts.title || TITLES[what]), h('span', { class: 'w-sub' }, SUBS[what])));
   frame.append(body);
@@ -236,7 +322,7 @@ export function mountGlance(el, opts = {}) {
     const T = opts.fixedStart ? EXP_START : startExposure(what);
     const crit = S && S.crit && S.crit[0];
     const st = S ? stageStatus(S.id) : null;
-    info.innerHTML = `${what === 'intervals' ? 'De la seconde à l’octave, dans les deux clés, l’une après l’autre ou ensemble.' : 'Accords de trois sons (état fondamental et renversements) et septième de dominante, à la main droite ou à la main gauche.'} `
+    info.innerHTML = `${what === 'intervals' ? 'De la seconde à l’octave, dans les deux clés, l’une après l’autre ou ensemble.' : what === 'chords' ? 'Accords de trois sons (état fondamental et renversements) et septième de dominante, à la main droite ou à la main gauche.' : 'Un accord à deux portées : joue-le tel qu’il est écrit, la basse et la main droite. Ou une mesure de main gauche (Alberti, valse, arpège) : joue son accord plaqué, dans la position que tu veux.'} `
       + `Premier affichage : <b>${(T / 1000).toFixed(2).replace('.', ',')} s</b> ; il raccourcit quand tu réussis.`
       + (crit && st && !st.done ? ` Critère de l’étape : ${esc(crit.text)} (${st.parts[0].have} jour${st.parts[0].have > 1 ? 's' : ''} sur ${st.parts[0].need}).` : '');
     modeBox.innerHTML = '';
@@ -273,13 +359,15 @@ export function mountGlance(el, opts = {}) {
     staffHost.innerHTML = '';
     const div = h('div');
     staffHost.append(div);
-    try { window.ABCJS.renderAbc(div, itemAbc(it), { staffwidth: 170, scale: 2, paddingtop: 0, paddingbottom: 0, paddingleft: 0, paddingright: 0, add_classes: true }); }
-    catch (e) { div.textContent = it.order.map(nameOf).join(' – '); }
+    const ro = it.render || { staffwidth: 170, scale: 2 };
+    try { window.ABCJS.renderAbc(div, it.abc || itemAbc(it), { staffwidth: ro.staffwidth, scale: ro.scale, paddingtop: 0, paddingbottom: 0, paddingleft: 0, paddingright: 0, add_classes: true }); }
+    catch (e) { div.textContent = it.text || it.order.map(nameOf).join(' – '); }
   };
   const playShape = it => {
     if (!audio.ready) return;
     const t = audio.now() + 0.03;
-    if (it.harm) it.midis.forEach(m => { const v = audio.noteOn(m, 62, t); audio.noteOff(v, t + 0.9); });
+    if (it.seq) { it.seq.forEach((m, i) => { const v = audio.noteOn(m, 60, t + i * 0.2); audio.noteOff(v, t + i * 0.2 + 0.19); }); return; }
+    if (it.harm || it.kind === 'twohands') it.midis.forEach(m => { const v = audio.noteOn(m, 62, t); audio.noteOff(v, t + 0.9); });
     else it.order.map(midiOf).forEach((m, i) => { const v = audio.noteOn(m, 64, t + i * 0.38); audio.noteOff(v, t + i * 0.38 + 0.36); });
   };
   const next = () => {
@@ -329,7 +417,7 @@ export function mountGlance(el, opts = {}) {
     } else {
       cache.hidden = true; // la forme revient, avec la réponse et le conseil
       fb.className = 'ns-fb bad gl-why';
-      fb.innerHTML = `C’était <b>${esc(answerText(it))}</b>${played.length ? ` ; tu as joué ${esc(played.map(m => noteFr(m, it.notes.some(n => n.a === -1))).join(', '))}` : ''}.<br><span class="gl-hint">${esc(HINTS[why] || '')}</span>`;
+      fb.innerHTML = `C’était <b>${esc(answerText(it))}</b>${played.length ? ` ; tu as joué ${esc(played.map(m => noteFr(m, it.flats || (it.notes || []).some(n => n.a === -1))).join(', '))}` : ''}.<br><span class="gl-hint">${esc(HINTS[why] || '')}</span>`;
       playShape(it);
       later(next, why === 'tard' ? 2200 : 3200);
     }
@@ -338,16 +426,17 @@ export function mountGlance(el, opts = {}) {
     if (!running || !cur || mode === 'buttons' || (phase !== 'show' && phase !== 'masked')) return;
     if (!attempt) {
       attempt = { notes: [], t: performance.now() };
-      const win = cur.kind === 'chords' ? WINDOW.chord : cur.harm ? WINDOW.harm : WINDOW.mel;
+      const win = cur.kind === 'chords' || cur.kind === 'twohands' ? WINDOW.chord : cur.harm ? WINDOW.harm : WINDOW.mel;
       attemptTimer = later(() => settle(), win);
     }
     attempt.notes.push(m);
-    if (new Set(attempt.notes).size >= cur.midis.length) settle();
+    if (cur.judge === 'pcs' ? new Set(attempt.notes.map(x => ((x % 12) + 12) % 12)).size >= cur.pcs.length : new Set(attempt.notes).size >= cur.midis.length) settle();
   };
   const settle = () => {
     if (!cur || !attempt || phase === 'fb') return;
     const P = [...new Set(attempt.notes)].sort((a, b) => a - b);
-    const ok = P.length === cur.midis.length && P.every((m, i) => m === cur.midis[i]);
+    const pcsOf = a => [...new Set(a.map(x => ((x % 12) + 12) % 12))].sort((x, y) => x - y).join(',');
+    const ok = cur.judge === 'pcs' ? pcsOf(attempt.notes) === cur.pcs.join(',') : P.length === cur.midis.length && P.every((m, i) => m === cur.midis[i]);
     judge(ok, ok ? null : diagnosePlayed(cur, attempt.notes, conf), attempt.notes);
   };
   const onButton = v => {
@@ -370,7 +459,7 @@ export function mountGlance(el, opts = {}) {
       inputHost.append(h('p', { class: 'small muted gl-ask' }, what === 'intervals' ? 'Quelle taille ?' : 'Quelle fondamentale ?'), grid);
       return;
     }
-    const lh = conf.clef === 'bass' || conf.hand === 'lh', both = conf.clef === 'both' || conf.hand === 'both';
+    const lh = conf.clef === 'bass' || conf.hand === 'lh', both = conf.clef === 'both' || conf.hand === 'both' || what === 'deuxmains';
     const [lo, hi] = lh ? [40, 62] : both ? [40, 84] : [59, 84];
     inputHost.append(h('div', { class: 'quiz-kbd' }, keyboard({ from: lo, to: hi, interactive: true, names: 'c', height: 96, onDown: (m, v) => midi.virtualOn(m, v), onUp: m => midi.virtualOff(m) })));
   };
@@ -443,7 +532,7 @@ export function mountGlance(el, opts = {}) {
       h('div', { class: 'stat' }, h('div', { class: 'l' }, 'Ton coup d’œil'), h('div', { class: 'v' }, res.thr ? `${res.thr} ms` : '—')),
       h('div', { class: 'stat' }, h('div', { class: 'l' }, 'Justesse'), h('div', { class: 'v' }, fmtPct(res.acc))),
       h('div', { class: 'stat' }, h('div', { class: 'l' }, 'Justes par minute'), h('div', { class: 'v' }, String(res.npm)))));
-    const S2 = S || (what === 'intervals' ? stageById('intervalles') : stageById('accords'));
+    const S2 = S || (what === 'intervals' ? stageById('intervalles') : what === 'chords' ? stageById('accords') : stageById('deuxmains'));
     const goal = S2 && S2.crit ? S2.crit[0] : null;
     const lines = [];
     lines.push(`Ton coup d’œil, c’est le temps d’affichage auquel tu réussis environ 85 % des formes${res.n < MIN_ITEMS ? ` (estimation fragile : ${res.n} réponses ; il en faut ${MIN_ITEMS} pour qu’une minute compte)` : ''}.`);

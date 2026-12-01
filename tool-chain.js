@@ -28,6 +28,8 @@ export const KEYS = {
   F: { l: 3, a: 0, abc: 'F', name: 'fa majeur', alt: [0, 0, 0, 0, 0, 0, -1] },
   D: { l: 1, a: 0, abc: 'D', name: 'ré majeur', alt: [1, 0, 0, 1, 0, 0, 0] },
   Bb: { l: 6, a: -1, abc: 'Bb', name: 'si♭ majeur', alt: [0, 0, -1, 0, 0, 0, -1] },
+  A: { l: 5, a: 0, abc: 'A', name: 'la majeur', alt: [1, 0, 0, 1, 1, 0, 0] },
+  Eb: { l: 2, a: -1, abc: 'Eb', name: 'mi♭ majeur', alt: [0, 0, -1, 0, 0, -1, -1] },
 };
 const letter = d => ((d % 7) + 7) % 7;
 const octOf = d => Math.floor(d / 7);
@@ -193,12 +195,62 @@ export function genLeaps(rnd = Math.random, { hand = null, style = null } = {}) 
 }
 
 /* ------------------------------------------------------------------ */
+/* Enchaînements (étape 6)                                              */
+/* ------------------------------------------------------------------ */
+// degrés : I, ii, IV, V7 (fondamentale, tierce, septième : trois sons, comme au clavier), vi
+export const PROG_DEG = { I: [0, 2, 4], ii: [1, 3, 5], IV: [3, 5, 7], V7: [4, 6, 10], vi: [5, 7, 9] };
+const PROGS6 = [['I', 'IV', 'V7', 'I'], ['I', 'vi', 'IV', 'V7'], ['I', 'ii', 'V7', 'I'], ['I', 'vi', 'ii', 'V7'], ['I', 'IV', 'ii', 'V7'], ['vi', 'IV', 'V7', 'I'], ['I', 'V7', 'vi', 'IV']];
+/** Position serrée de la main droite entre mi4 et sol5 (30 à 39), au plus près de l'accord précédent. */
+function rhVoicing(name, t, prev) {
+  const base = PROG_DEG[name].map(x => t + x);
+  const cands = [];
+  for (let inv = 0; inv < 3; inv++) {
+    const ns = base.map((d, i) => (i < inv ? d + 7 : d)).sort((a, b) => a - b);
+    for (let sh = -3; sh <= 3; sh++) {
+      const x = ns.map(d => d + 7 * sh);
+      if (x[x.length - 1] - x[0] <= 6 && x[0] >= 30 && x[x.length - 1] <= 39) cands.push(x);
+    }
+  }
+  if (!cands.length) return base;
+  if (!prev) return cands.sort((a, b) => Math.abs(a[0] - 31) - Math.abs(b[0] - 31))[0];
+  const cost = x => x.reduce((a, d, i) => a + Math.abs(d - prev[i]), 0) - 0.5 * x.filter(d => prev.includes(d)).length;
+  return cands.sort((a, b) => cost(a) - cost(b))[0];
+}
+/** Quatre accords d'une tonalité (jusqu'à trois altérations), un par temps ; `moves` : ce qui bouge d'un accord au suivant. */
+export function genProgression(rnd = Math.random, { key = null } = {}) {
+  const k = key || pick(['C', 'G', 'F', 'D', 'Bb', 'A', 'Eb'], rnd);
+  const K = KEYS[k];
+  const prog = pick(PROGS6, rnd);
+  const t = 4 * 7 + K.l; // tonique à l'octave 4
+  const chords = [];
+  let prev = null;
+  for (const name of prog) { const v = rhVoicing(name, t > 33 ? t - 7 : t, prev); chords.push(v); prev = v; }
+  const toks = chords.map(c => `[${c.map(abcOf).join('')}]`);
+  const abc = `X:1\nM:4/4\nL:1/4\nK:${K.abc}\n${toks.join(' ')} |]`;
+  const moves = chords.slice(1).map((c, i) => {
+    const p = chords[i];
+    const keep = c.filter(d => p.includes(d)).map(d => nameIn(d, K).replace(/\d+$/, ''));
+    const moved = p.filter(d => !c.includes(d)).map(d => nameIn(d, K).replace(/\d+$/, ''));
+    const to = c.filter(d => !p.includes(d)).map(d => nameIn(d, K).replace(/\d+$/, ''));
+    return { keep, moved, to };
+  });
+  return { kind: 'prog', key: k, prog, chords, abc, clef: 'treble', landings: [0, 1, 2, 3], moves,
+    midis: chords.flatMap(c => c.map(d => midiIn(d, K))),
+    hint: `${K.name} : un accord par temps, main droite. Lis la basse de chaque accord et ce qui bouge.` };
+}
+/** Ce qui bouge, en mots : « I → IV : do reste ; mi → fa, sol → la ». */
+export function movesText(it) {
+  return it.moves.map((m, i) => `${it.prog[i]} → ${it.prog[i + 1]} : ${m.keep.length ? `${m.keep.join(', ')} reste${m.keep.length > 1 ? 'nt' : ''}` : 'rien ne reste'}${m.moved.length ? ` ; ${m.moved.map((x, j) => `${x} → ${m.to[j] ?? '?'}`).join(', ')}` : ''}`).join(' · ');
+}
+
+/* ------------------------------------------------------------------ */
 /* Le widget : une série au clic                                        */
 /* ------------------------------------------------------------------ */
 const CONF = {
   3: { kind: 'chain', n: 8, bpm: 60, gen: rnd => genPositionChain(rnd), title: 'Chaînes dans la main', sub: 'huit petites mélodies, au clic, sans regarder le clavier' },
   4: { kind: 'chain', n: 8, bpm: 66, gen: rnd => genMovementChain(rnd), title: 'Chaînes : lire le mouvement', sub: 'huit mélodies lues par intervalles, au clic' },
   5: { kind: 'leaps', n: 6, bpm: 66, gen: (rnd, i) => genLeaps(rnd, { hand: i < 4 ? 'lh' : 'rh' }), title: 'Sauts', sub: 'main gauche, puis main droite, au clic, sans regarder' },
+  6: { kind: 'prog', n: 6, bpm: 60, gen: rnd => genProgression(rnd), title: 'Enchaînements', sub: 'quatre accords d’une tonalité, un par temps, au clic' },
 };
 export const LOOKS = ['Jamais', 'Une ou deux fois', 'Plus souvent'];
 
@@ -207,7 +259,7 @@ export const LOOKS = ['Jamais', 'Une ou deux fois', 'Plus souvent'];
  * Résultat : { kind: 'chain' | 'leaps', level, input, n, good, acc, landAcc, looks, bpm }
  */
 export function mountTempoDrill(el, opts = {}) {
-  const level = [3, 4, 5].includes(opts.level) ? opts.level : 3;
+  const level = [3, 4, 5, 6].includes(opts.level) ? opts.level : 3;
   const C = CONF[level];
   const S = opts.stage ? stageById(opts.stage) : null;
   const frame = h('div', { class: 'w-frame notespeed chaindrill' + (opts.bare ? ' ns-bare' : '') });
@@ -217,13 +269,15 @@ export function mountTempoDrill(el, opts = {}) {
   el.append(frame);
 
   const info = h('p', { class: 'small ns-info' });
-  const startBtn = h('button', { class: 'btn primary', type: 'button' }, `Commencer (${C.n} ${C.kind === 'chain' ? 'chaînes' : 'séries'}, ≈ 2 min)`);
+  const startBtn = h('button', { class: 'btn primary', type: 'button' }, `Commencer (${C.n} ${C.kind === 'chain' ? 'chaînes' : C.kind === 'prog' ? 'enchaînements' : 'séries'}, ≈ 2 min)`);
   const idle = h('div', { class: 'ns-idle' }, info, h('div', { class: 'btn-row' }, startBtn));
   const renderIdle = () => {
     const st = S ? stageStatus(S.id) : null;
     const what = C.kind === 'chain'
       ? `Seul le nom de la première note est écrit. Pendant le décompte, lis la mélodie (le sens, la taille des intervalles) ; puis joue-la au clic (♩ = ${C.bpm}), sans t’arrêter, <b>les yeux sur la partition</b>.`
-      : `Pendant le décompte, repère les sauts ; puis joue au clic (♩ = ${C.bpm}). Mesure le saut, pars tôt, vise au toucher, <b>les yeux sur la partition</b>.`;
+      : C.kind === 'prog'
+        ? `Pendant le décompte, lis l’armure, puis le premier accord en entier ; pour les suivants, ne lis que ce qui bouge. Un accord par temps (♩ = ${C.bpm}), sans t’arrêter. Après chaque enchaînement, ses degrés et ce qui a bougé s’affichent.`
+        : `Pendant le décompte, repère les sauts ; puis joue au clic (♩ = ${C.bpm}). Mesure le saut, pars tôt, vise au toucher, <b>les yeux sur la partition</b>.`;
     info.innerHTML = what + (S && st && !st.done ? ` Critère de l’étape : ${esc(S.crit[0].text)} (${st.parts[0].have} jour${st.parts[0].have > 1 ? 's' : ''} sur ${st.parts[0].need}).` : '')
       + (midi.status !== 'ready' ? ' Piano non branché : un clavier s’affiche à l’écran ; l’étape se valide au piano.' : '');
   };
@@ -277,12 +331,15 @@ export function mountTempoDrill(el, opts = {}) {
     const good = it.kind === 'chain' ? res.miss === 0 && res.extra <= 1 : land.hits === land.total && res.extra <= 2;
     items.push({ good, total: res.total, okN: res.ok + res.late, miss: res.miss, extra: res.extra, land });
     fb.className = 'ns-fb ' + (good ? 'ok' : 'bad');
-    fb.textContent = good ? '✓' : it.kind === 'chain'
+    if (it.kind === 'prog') {
+      // les degrés et ce qui bouge, après coup : la lecture de la prochaine fois
+      fb.innerHTML = `${good ? '✓ ' : `${land.total - land.hits} accord${land.total - land.hits > 1 ? 's' : ''} manqué${land.total - land.hits > 1 ? 's' : ''} (en rouge). `}<b>${esc(it.prog.join(' – '))}</b><br><span class="gl-hint">${esc(movesText(it))}</span>`;
+    } else fb.textContent = good ? '✓' : it.kind === 'chain'
       ? `${res.miss} note${res.miss > 1 ? 's' : ''} manquée${res.miss > 1 ? 's' : ''}${res.extra ? ` · ${res.extra} en trop` : ''} (en rouge)`
       : `${land.total - land.hits} arrivée${land.total - land.hits > 1 ? 's' : ''} manquée${land.total - land.hits > 1 ? 's' : ''} sur ${land.total} (en rouge)`;
     idx++;
     showCounter();
-    later(nextItem, good ? 1100 : 2400);
+    later(nextItem, it.kind === 'prog' ? (good ? 2600 : 3600) : good ? 1100 : 2400);
   };
   const askLooks = () => {
     running = false;
@@ -325,13 +382,14 @@ export function mountTempoDrill(el, opts = {}) {
     const lands = items.filter(x => x.land);
     const landAcc = lands.length ? lands.reduce((a, x) => a + x.land.hits, 0) / Math.max(1, lands.reduce((a, x) => a + x.land.total, 0)) : null;
     const res = { kind: C.kind, level, input: mode, n: items.length, good, acc: total ? okN / total : 0, landAcc, looks: looks ?? null, bpm: C.bpm, dur: Math.round(elapsed) };
+    if (C.kind === 'prog') res.chordAcc = landAcc;
     const min = Math.max(1, Math.round(elapsed / 60));
     if (mode === 'midi') logActivity('lecture', min); else logAway('lecture', min);
     const { validated } = opts.record === false ? { validated: [] } : recordRun(res, { stage: opts.stage || null });
     results.innerHTML = '';
     results.append(h('h4', { class: 'an-sub' }, 'Résultat'), h('div', { class: 'an-grid' },
-      h('div', { class: 'stat' }, h('div', { class: 'l' }, C.kind === 'chain' ? 'Chaînes réussies' : 'Séries sans faute'), h('div', { class: 'v' }, `${good} sur ${items.length}`)),
-      h('div', { class: 'stat' }, h('div', { class: 'l' }, C.kind === 'chain' ? 'Notes justes, à l’heure' : 'Arrivées justes, à l’heure'), h('div', { class: 'v' }, fmtPct(C.kind === 'chain' ? res.acc : res.landAcc ?? 0))),
+      h('div', { class: 'stat' }, h('div', { class: 'l' }, C.kind === 'chain' ? 'Chaînes réussies' : C.kind === 'prog' ? 'Enchaînements sans faute' : 'Séries sans faute'), h('div', { class: 'v' }, `${good} sur ${items.length}`)),
+      h('div', { class: 'stat' }, h('div', { class: 'l' }, C.kind === 'chain' ? 'Notes justes, à l’heure' : C.kind === 'prog' ? 'Accords justes, à l’heure' : 'Arrivées justes, à l’heure'), h('div', { class: 'v' }, fmtPct(C.kind === 'chain' ? res.acc : res.landAcc ?? 0))),
       h('div', { class: 'stat' }, h('div', { class: 'l' }, 'Regards au clavier'), h('div', { class: 'v' }, looks == null ? '—' : LOOKS[looks]))));
     const lines = [];
     if (S?.crit) {
@@ -341,9 +399,9 @@ export function mountTempoDrill(el, opts = {}) {
     if (looks === 2) lines.push('Beaucoup de regards : ralentis plutôt que de regarder. Pendant le décompte, repère ce qui demande un déplacement ; un seul coup d’œil, avant, sur la note d’arrivée.');
     if (validated.length) lines.push(`<b>Étape validée : ${validated.map(id => esc(stageById(id).title.toLowerCase())).join(', ')}.</b>`);
     results.append(h('p', { class: 'small', html: lines.join(' ') }));
-    const key = C.kind === 'chain' ? `chain${level}` : 'leaps';
+    const key = C.kind === 'chain' ? `chain${level}` : C.kind === 'prog' ? 'prog' : 'leaps';
     const days = dailyMetrics(30).filter(d => d[key] != null);
-    if (days.length >= 2) results.append(lineChart({ values: days.map(d => Math.round(d[key] * 100)), tips: days.map(d => `${d.day.split('-').reverse().join('/')} : ${Math.round(d[key] * 100)} %`), title: C.kind === 'chain' ? 'Chaînes réussies, jour par jour (%)' : 'Arrivées justes, jour par jour (%)', yMin: 0, yMax: 100 }));
+    if (days.length >= 2) results.append(lineChart({ values: days.map(d => Math.round(d[key] * 100)), tips: days.map(d => `${d.day.split('-').reverse().join('/')} : ${Math.round(d[key] * 100)} %`), title: C.kind === 'chain' ? 'Chaînes réussies, jour par jour (%)' : C.kind === 'prog' ? 'Accords justes, jour par jour (%)' : 'Arrivées justes, jour par jour (%)', yMin: 0, yMax: 100 }));
     results.hidden = false;
     renderIdle();
     opts.onFinish?.(res, { validated });

@@ -172,6 +172,63 @@ ${W.tip('L’exercice : les sauts', '<p>Quatre séries pour la main gauche (bass
 `,
   },
 
+  t6: {
+    id: 'lf-t6', title: 'L’accord dans la tonalité',
+    summary: 'La tonalité annonce les accords probables ; la basse et la forme donnent le degré ; d’un accord au suivant, on ne relit que ce qui bouge.',
+    body: W => `
+<p>Dans une vraie partition, les accords ne tombent pas du ciel : ils appartiennent à une tonalité, et ils s’enchaînent. Lire la tonalité d’abord, c’est savoir quels accords attendre ; lire ce qui bouge, c’est ne pas tout relire.</p>
+
+<h2>La tonalité d’abord</h2>
+<p>L’armure donne la tonalité (le majeur, ou son relatif mineur) et annonce les accords probables : <b>I, IV, V</b> (souvent V7), <b>vi</b> et <b>ii</b>. Dans une tonalité mineure, une altération accidentelle qui monte d’un demi-ton (la sensible : sol♯ en la mineur) signale presque toujours le V.</p>
+${W.staff({ abc: 'X:1\nL:1/4\nK:C\n"^I"[CEG] "^ii"[DFA] "^IV"[FAc] "^V7"[GBdf] "^vi"[Ace] |]', width: 420, caption: 'En do majeur : I do – mi – sol, ii ré – fa – la, IV fa – la – do, V7 sol – si – ré – fa, vi la – do – mi.' })}
+
+<h2>La basse, puis la forme</h2>
+<p>Lis la note du bas de l’accord, puis sa forme : empilé, la note du bas est la fondamentale ; un trou, la fondamentale est juste au-dessus (étape 2). <b>La fondamentale et la tonalité donnent le degré.</b></p>
+${W.check({ title: 'À toi : quel degré ?', questions: [
+  { q: 'Sol majeur. Quel degré ?', abc: 'X:1\nL:1/4\nK:G\n[Bdg]4 |]', abcWidth: 240, options: ['I', 'IV', 'V'], answer: 0, keepOrder: true, why: 'Si – ré – sol : le trou est en haut (ré – sol), la fondamentale est sol. En sol majeur, sol est le I.' },
+  { q: 'Fa majeur. Quel degré ?', abc: 'X:1\nL:1/4\nK:F\n[FBd]4 |]', abcWidth: 240, options: ['I', 'IV', 'V7'], answer: 1, keepOrder: true, why: 'Fa – si♭ – ré : le trou est en bas (fa – si♭), la fondamentale est si♭. En fa majeur, si♭ est le IV.' },
+  { q: 'Ré majeur. Quel degré ?', abc: 'X:1\nL:1/4\nK:D\n[Ace]4 |]', abcWidth: 240, options: ['I', 'IV', 'V'], answer: 2, keepOrder: true, why: 'La – do♯ – mi, empilé : la est la fondamentale. En ré majeur, la est le V.' },
+] })}
+
+<h2>Ce qui reste, ce qui bouge</h2>
+<p>D’un accord au suivant, en position serrée, <b>les notes communes restent sous les doigts</b> ; une ou deux notes bougent, d’un ton ou d’un demi-ton. Ne relis que ce qui bouge.</p>
+${W.staff({ abc: 'X:1\nL:1/4\nK:C\n"^I"[CEG] "^IV"[CFA] "^V7"[B,FG] "^I"[CEG] |]', width: 340, caption: 'I → IV : do reste, mi monte à fa, sol monte à la. IV → V7 : fa reste ; do descend à si, la descend à sol. V7 → I : sol reste ; si monte à do, fa descend à mi.' })}
+${W.check({ title: 'À toi : ce qui bouge', questions: [
+  { q: 'De do – mi – sol à do – fa – la : combien de notes bougent ?', options: ['1', '2', '3'], answer: 1, keepOrder: true, why: 'Do reste ; mi monte à fa et sol monte à la : deux notes bougent, d’un degré chacune.' },
+  { q: 'V7 → I (si – fa – sol, puis do – mi – sol) : où va le si ?', options: ['il monte à do', 'il descend à la', 'il reste'], answer: 0, keepOrder: true, why: 'La sensible monte à la tonique ; la septième (fa) descend à mi ; sol reste.' },
+] })}
+${W.tip('L’exercice : les enchaînements', '<p>Quatre accords d’une tonalité (jusqu’à trois altérations), un par temps, au clic (♩ = 60). Pendant le décompte, lis l’armure et le premier accord en entier ; ensuite, ne lis que ce qui bouge. Après chaque enchaînement, ses degrés et ce qui a bougé s’affichent.</p>')}
+`,
+  },
+
+  t8: {
+    id: 'lf-t8', title: 'À deux mains, les formules',
+    summary: 'Lire de bas en haut (la basse, puis la forme de la main droite) ; lire une formule de main gauche comme un accord étalé.',
+    body: W => `
+<p>À deux mains, l’accord se répartit : la basse à gauche, le reste à droite. Et la main gauche étale souvent l’accord dans le temps : c’est une <b>formule</b>. Dans les deux cas, on lit un accord, pas des notes.</p>
+
+<h2>De bas en haut</h2>
+<p>Lis d’abord <b>la basse</b> (portée du bas), puis <b>la forme de la main droite</b>. Si la basse est la fondamentale, le cas le plus fréquent, l’accord est trouvé ; sinon, la forme de la main droite donne la fondamentale, et la basse est un renversement.</p>
+${W.staff({ abc: 'X:1\nL:1/4\nK:C\n%%score {RH | LH}\nV:RH clef=treble\nV:LH clef=bass\n[V:RH] "^do, basse do"[EGc]2 "^do, basse mi"[EGc]2 |]\n[V:LH] C,2 E,2 |]', width: 300, caption: 'Le même accord de do : à gauche, la basse est la fondamentale ; à droite, la basse est la tierce (mi).' })}
+${W.check({ title: 'À toi : quel accord ?', questions: [
+  { q: 'Quelle fondamentale ?', abc: 'X:1\nL:1/4\nK:C\n%%score {RH | LH}\nV:RH clef=treble\nV:LH clef=bass\n[V:RH] [Bdg]4 |]\n[V:LH] G,,4 |]', abcWidth: 240, options: ['sol', 'si', 'ré'], answer: 0, keepOrder: true, why: 'La basse, sol, est aussi la fondamentale de la main droite (si – ré – sol, trou en haut) : sol majeur.' },
+  { q: 'Quelle fondamentale ?', abc: 'X:1\nL:1/4\nK:C\n%%score {RH | LH}\nV:RH clef=treble\nV:LH clef=bass\n[V:RH] [FAc]4 |]\n[V:LH] A,,4 |]', abcWidth: 240, options: ['fa', 'la', 'do'], answer: 0, keepOrder: true, why: 'La basse (la) n’est pas la fondamentale : la main droite empile fa – la – do. Fa majeur, la tierce à la basse.' },
+] })}
+
+<h2>Une formule est un accord étalé</h2>
+<p>Basse d’Alberti, valse, arpège : la main gauche joue les notes d’un accord l’une après l’autre. <b>Regroupe-les</b> : empilées en tierces, elles donnent l’accord, et la note du bas de la pile est la fondamentale. La main prend la position de l’accord ; les doigts déroulent la formule.</p>
+${W.staff({ abc: 'X:1\nM:4/4\nL:1/8\nK:C clef=bass\n"^Alberti : do"C,G, E,G, C,G, E,G, | "^arpège : fa"F,,C, F,A, CA, F,C, |]', width: 460, caption: 'Huit notes par mesure, mais un seul accord : do – mi – sol, puis fa – la – do.' })}
+${W.check({ title: 'À toi : l’accord de la formule', questions: [
+  { q: 'Quel accord ?', abc: 'X:1\nM:4/4\nL:1/8\nK:C clef=bass\nB,,G, D,G, B,,G, D,G, |]', abcWidth: 300, options: ['sol', 'si', 'ré'], answer: 0, keepOrder: true, why: 'Si, sol, ré : empilées en tierces, sol – si – ré. Sol majeur (la tierce à la basse).' },
+  { q: 'Quel accord ?', abc: 'X:1\nM:3/4\nL:1/4\nK:C clef=bass\nD, [F,A,] [F,A,] |]', abcWidth: 300, options: ['ré', 'fa', 'la'], answer: 0, keepOrder: true, why: 'La basse ré, puis fa et la : ré – fa – la, ré mineur.' },
+] })}
+
+<h2>La formule reste, l’harmonie change</h2>
+<p>D’une mesure à l’autre, la formule est la même ; seule l’harmonie change. Lis donc le changement d’accord, pas chaque note : souvent, une ou deux notes seulement bougent, comme dans les enchaînements de l’étape 6.</p>
+${W.tip('L’exercice : le coup d’œil à deux mains', '<p>Un accord à deux portées, ou une mesure de main gauche, s’affiche un instant puis se cache. Joue l’accord : tel qu’il est écrit pour les deux portées ; plaqué, dans la position que tu veux, pour une formule. Sans piano, donne sa fondamentale.</p>')}
+`,
+  },
+
   t10: {
     id: 'lf-t10', title: 'Lire en avance',
     summary: 'Tes yeux ont déjà une seconde d’avance : il s’agit d’y loger plus de musique, en formes, et de regarder devant aux bons moments.',

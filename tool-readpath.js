@@ -68,7 +68,7 @@ function mountExcerpt(host, S, onResult) {
   ensureAbcjs().then(() => import('./tool-sight.js')).then(m => {
     if (gone) return;
     un = m.mountSight(w, {
-      title: 'L’extrait', levels: S.excerpt.levels, level: S.excerpt.level, lookahead: !!S.excerpt.lookahead,
+      title: 'L’extrait', levels: S.excerpt.levels, level: S.excerpt.level, lookahead: !!S.excerpt.lookahead, feature: S.excerpt.feature || null,
       onResult: r => {
         const { validated } = recordRun({ kind: 'excerpt', mask: !!r.mask, accuracy: r.accuracy, first: r.first, level: r.level }, { stage: S.id });
         onResult?.(r, validated);
@@ -157,8 +157,9 @@ export function mountPathPage(el) {
   // les chiffres
   const days = dailyMetrics(60);
   const series = [['intervals', 'Coup d’œil, intervalles (ms ; plus bas = plus rapide)', THR.intervals], ['chords', 'Coup d’œil, accords (ms)', THR.chords], ['span', 'Empan (notes retenues d’un regard)', null],
-    ['leaps', 'Sauts : arrivées justes (%)', 'pct'], ['chain4', 'Chaînes réussies, lire le mouvement (%)', 'pct']];
-  const fmtOf = (k, v) => (k === 'span' ? fmtSpan(v) : k === 'leaps' || k.startsWith('chain') ? `${Math.round(v * 100)} %` : fmtMs(v));
+    ['leaps', 'Sauts : arrivées justes (%)', 'pct'], ['chain4', 'Chaînes réussies, lire le mouvement (%)', 'pct'], ['prog', 'Enchaînements : accords justes (%)', 'pct'],
+    ['deuxmains', 'Coup d’œil, deux mains et formules (ms)', THR.deuxmains]];
+  const fmtOf = (k, v) => (k === 'span' ? fmtSpan(v) : k === 'leaps' || k === 'prog' || k.startsWith('chain') ? `${Math.round(v * 100)} %` : fmtMs(v));
   const charts = series.map(([k, title, thr]) => {
     const pts = days.filter(d => d[k] != null);
     if (pts.length < 2) return null;
@@ -240,6 +241,7 @@ export function mountStagePage(el, id) {
 /* ------------------------------------------------------------------ */
 const summaryOf = res => (!res ? 'fait' : res.kind === 'glance' ? `coup d’œil ${fmtMs(res.thr)}, ${fmtPct(res.acc)}` : res.kind === 'photo' ? `empan ${fmtSpan(res.span)}`
   : res.kind === 'chain' ? `${res.good} chaîne${res.good > 1 ? 's' : ''} sur ${res.n}` : res.kind === 'leaps' ? `arrivées ${fmtPct(res.landAcc ?? 0)}`
+    : res.kind === 'prog' ? `accords ${fmtPct(res.chordAcc ?? 0)}`
     : res.kind === 'excerpt' ? `${fmtPct(res.accuracy)} de notes justes` : 'fait');
 export function mountSession(el) {
   let plan = sessionPlan();

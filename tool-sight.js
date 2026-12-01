@@ -59,7 +59,8 @@ function saveLevel(lv, st) { store.set('sight.levels.' + lv, st); }
 /** Filtre d'une leçon : armure minimale, mesure composée. */
 function applyFilter(items, f = {}) {
   return items.filter(x => (!f.minFifths || Math.abs(x.f) >= f.minFifths) && (!f.compound || (x.m[1] === 8 && x.m[0] % 3 === 0 && x.m[0] > 3))
-    && (!f.fifths || f.fifths.includes(x.f))); // V9 : la tonalité du cycle (armure)
+    && (!f.fifths || f.fifths.includes(x.f)) // V9 : la tonalité du cycle (armure)
+    && (!f.ids || f.ids.has(x.i))); // V10.2 : extraits ciblés (sauts, accords : data-sight-feat.js)
 }
 
 /**
@@ -233,7 +234,10 @@ export function mountSight(el, cfg = {}) {
   const stored = levelId(store.get('sight.level'));
   let lv = levelId(cfg.level) || levelId(cfg.preset) || (stored && choices.includes(stored) ? stored : choices[0]);
   if (!choices.includes(lv)) lv = choices[0];
-  const filter = { minFifths: cfg.minFifths || 0, compound: !!cfg.compound, fifths: cfg.fifths || null };
+  const filter = { minFifths: cfg.minFifths || 0, compound: !!cfg.compound, fifths: cfg.fifths || null, ids: null };
+  // V10.2 : extraits ciblés du parcours « Lire par formes » : au moins deux sauts d'une main, ou trois accords
+  const FEATURE = { sauts: f => f[0] >= 2, accords: f => f[1] >= 3 };
+  let featIds = null;
 
   const frame = h('div', { class: 'w-frame sight' });
   const sel = h('select', { class: 'sight-level', 'aria-label': 'Niveau de lecture' }, ...choices.map(id => h('option', { value: id, selected: id === lv }, LEVELS[id].title)));
@@ -328,8 +332,13 @@ export function mountSight(el, cfg = {}) {
     status.textContent = 'Chargement des extraits…';
     try {
       const [its, srcs] = await Promise.all([loadLevel(lv), loadSources()]);
+      if (FEATURE[cfg.feature] && !featIds) {
+        const F = (await import('./data-sight-feat.js')).default;
+        featIds = new Set(Object.keys(F).filter(id => FEATURE[cfg.feature](F[id])));
+      }
       if (!alive || my !== loadGen) return;
       items = its; sources = srcs;
+      filter.ids = featIds && its.some(x => featIds.has(x.i)) ? featIds : null; // rien de ciblé à ce niveau : tous les extraits
       st = levelState(lv);
       status.textContent = '';
       next();
