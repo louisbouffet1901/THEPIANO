@@ -2217,3 +2217,50 @@ h3.lesson-group { font-size: 14px; font-weight: 650; color: var(--text-2); margi
 .lect-key .eyebrow { margin-bottom: 4px; }
 .lect-key ul { margin: 0; padding-left: 18px; }
 .lect-key li { margin: 0 0 4px; font-size: 14px; line-height: 1.45; }
+/* V11.2 : Tes pièces, comme avec un prof */
+@media (max-width: 960px) { .tabbar { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } }
+.piece-list .t span { -webkit-line-clamp: 1; }
+.piece-key { margin-top: 4px; }
+.piece-noscore { margin: 10px 0 0; }
+a.piece-full { display: flex; align-items: center; gap: 12px; margin-top: 12px; max-width: var(--prose-w); text-decoration: none; color: var(--text); }
+a.piece-full b { display: block; font-weight: 650; }
+a.piece-full small { display: block; color: var(--text-3); font-size: 13.5px; }
+.pf-ico { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--gold-tint); color: var(--gold); }
+.pf-ico svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.pas-lead { margin: -4px 0 10px; color: var(--text-3); }
+.pas-list { display: grid; gap: 8px; }
+details.pas.more { margin: 0; border-style: solid; padding: 0; }
+details.pas > summary { display: flex; align-items: baseline; gap: 10px; padding: 12px 14px; color: var(--text); }
+details.pas > summary::before { flex: none; }
+.pas-bars { flex: none; min-width: 64px; font-size: 13px; font-weight: 650; color: var(--gold); font-variant-numeric: tabular-nums; }
+.pas-title { font-weight: 600; }
+.pas-why { margin: 0 0 10px; color: var(--text-2); font-size: 14.5px; }
+.pas-score { position: relative; margin: 6px 0 4px; }
+.pas-h { margin: 14px 0 6px; font-size: 13px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-3); }
+.pas-steps { margin: 0; padding-left: 22px; }
+.pas-steps li { margin: 5px 0; font-size: 15px; line-height: 1.45; }
+.pas-fing { margin: 10px 0 0; }
+.pas-goal { margin: 12px 0 8px; padding: 6px 0 6px 10px; border-left: 3px solid var(--gold); font-size: 14.5px; }
+.rep-list { list-style: none; margin: 0; padding: 0; }
+.rep-list li { display: flex; gap: 8px; align-items: flex-start; padding: 5px 6px; margin: 0 -6px; border-radius: 6px; font-size: 14.5px; line-height: 1.45; }
+.rep-list li.flash { animation: rep-flash 1.6s ease-out; }
+@keyframes rep-flash { 0% { background: #f9e3cf; } 100% { background: transparent; } }
+.rep-n { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; background: #b5541c; color: #fff; font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rep-go { white-space: nowrap; font-size: 13.5px; }
+.score-svg .rep-pin { cursor: pointer; }
+.score-svg .rep-pin circle { fill: #b5541c; stroke: #fff; stroke-width: 1.5; }
+.score-svg .rep-pin text { fill: #fff; font-family: var(--font-ui); font-size: 11px; font-weight: 700; }
+.score-svg .rep-pin:hover circle, .score-svg .rep-pin:focus circle { fill: #8f3f12; }
+.score-svg .rep-pin:focus { outline: none; }
+.rep-pop { position: absolute; z-index: 8; padding: 10px 30px 10px 12px; background: var(--surface, #fff); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 6px 22px rgba(20, 24, 31, .16); font-size: 14.5px; line-height: 1.45; }
+.rep-pop .rep-n { margin-right: 6px; vertical-align: 1px; }
+.rep-x { position: absolute; top: 4px; right: 6px; border: 0; background: none; font-size: 20px; line-height: 1; color: var(--text-3); cursor: pointer; padding: 2px 4px; }
+.fs-score { position: relative; }
+.fs-reps { margin-top: 12px; }
+.fs-reps .rep-list li { flex-wrap: nowrap; }
+.piece-plan { margin-top: 22px; }
+.plan-table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+.plan-table td { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; line-height: 1.4; }
+.plan-table tr:last-child td { border-bottom: 0; }
+.plan-table td.nw { color: var(--gold); font-weight: 600; font-size: 13.5px; padding-right: 12px; }
+.listen-row { margin: 16px 0 0; color: var(--text-2); }

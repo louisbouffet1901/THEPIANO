@@ -26,6 +26,7 @@ let cleanup = null;
 /* ================================================================== */
 const NI = {
   home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  piece: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
   lecture: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   quinze: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M12 13.5l3 2M10 2.5h4M18.5 6.5l1.5-1.5"/>',
   impro: '<path d="M12 3v12"/><path d="M12 15a3 3 0 1 1-3-3"/><path d="M15 6c2 1 3 3 3 5"/>',
@@ -40,6 +41,8 @@ const ico = name => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${N
 const go = hash => () => { location.replace(hash); };
 const routes = [
   [/^#?\/?$/, pageHome],
+  [/^#\/pieces$/, pagePieces],
+  [/^#\/piece\/([\w-]+)(?:\/([\w-]+))?$/, pagePiece],
   [/^#\/lecture$/, pageLecture],
   [/^#\/quinze$/, () => toolPage('Tes 15 minutes', 'Trois blocs de cinq minutes, quand tu veux : rythme à deux mains, accords, improvisation à deux mains.', () => import('./tool-quinze.js').then(m => el => m.mountQuinze(el)))],
   [/^#\/impro$/, pageImpro],
@@ -97,6 +100,7 @@ function router() {
 /* ================================================================== */
 const HUBS = {
   home: { href: '#/', label: 'Accueil', icon: 'home', tab: 'Accueil' },
+  pieces: { href: '#/pieces', label: 'Tes pièces', icon: 'piece', tab: 'Pièces' },
   lecture: { href: '#/lecture', label: 'Lecture à vue', icon: 'lecture', tab: 'Lecture' },
   quinze: { href: '#/quinze', label: 'Tes 15 minutes', icon: 'quinze', tab: '15 min' },
   impro: { href: '#/impro', label: 'Improvisation', icon: 'impro', tab: 'Impro' },
@@ -106,7 +110,7 @@ const HUBS = {
 function hubOf(hash) {
   const h0 = hash || '#/';
   if (/^#?\/?$/.test(h0)) return 'home';
-  const rules = [[/^#\/lecture/, 'lecture'], [/^#\/quinze/, 'quinze'], [/^#\/impro/, 'impro'], [/^#\/theorie/, 'theorie'], [/^#\/(reglages|outils\/)/, 'reglages']];
+  const rules = [[/^#\/piece/, 'pieces'], [/^#\/lecture/, 'lecture'], [/^#\/quinze/, 'quinze'], [/^#\/impro/, 'impro'], [/^#\/theorie/, 'theorie'], [/^#\/(reglages|outils\/)/, 'reglages']];
   for (const [re, k] of rules) if (re.test(h0)) return k;
   return null;
 }
@@ -116,10 +120,11 @@ function renderNav(hash) {
     const x = HUBS[k];
     return `<a class="nav-link${cur === k ? ' active' : ''}" href="${x.href}"${cur === k ? ' aria-current="page"' : ''}>${ico(x.icon)}<span>${esc(x.label)}</span></a>`;
   };
-  sidebar.innerHTML = `<div class="nav-section">${['home', 'lecture', 'quinze', 'impro', 'theorie'].map(link).join('')}</div><div class="nav-section">${link('reglages')}</div>`;
-  // barre du bas (téléphone, tablette en hauteur) : les cinq pages ; les réglages sont dans le menu (en haut à gauche)
+  const order = ['home', 'pieces', 'lecture', 'quinze', 'impro', 'theorie'];
+  sidebar.innerHTML = `<div class="nav-section">${order.map(link).join('')}</div><div class="nav-section">${link('reglages')}</div>`;
+  // barre du bas (téléphone, tablette en hauteur) : les six pages ; les réglages sont dans le menu (en haut à gauche)
   const tabbar = $('#tabbar');
-  if (tabbar) tabbar.innerHTML = ['home', 'lecture', 'quinze', 'impro', 'theorie'].map(k => `<a class="tab${cur === k ? ' on' : ''}" href="${HUBS[k].href}"${cur === k ? ' aria-current="page"' : ''}>${ico(HUBS[k].icon)}<span>${HUBS[k].tab}</span></a>`).join('');
+  if (tabbar) tabbar.innerHTML = order.map(k => `<a class="tab${cur === k ? ' on' : ''}" href="${HUBS[k].href}"${cur === k ? ' aria-current="page"' : ''}>${ico(HUBS[k].icon)}<span>${HUBS[k].tab}</span></a>`).join('');
 }
 
 const app = $('#app');
@@ -237,6 +242,7 @@ function tabs(key, list, onPick) {
 const NEWS = {
   '11.0': '<b>Une appli plus légère.</b> Quatre entrées : Lecture à vue, Tes 15 minutes, Improvisation, Théorie. Les leçons d’improvisation ont trois exercices au plus, la théorie tient en douze fiches, et l’accueil ne propose plus de séance. Le reste est retiré ; ta progression est gardée.',
   '11.1': '<b>Lecture à vue :</b> trois exercices de « Lire par formes » reviennent (chaînes, sauts, lire en avance), chacun avec « Ce qui compte », et une fiche courte « Conseils et méthode ». <b>Improvisation :</b> les mots des leçons sont expliqués, et une consigne « Avant de commencer » remplace les échauffements retirés.',
+  '11.2': '<b>Tes pièces reviennent</b>, comme avec un prof : pour chaque pièce, ce qui compte, puis les passages difficiles et comment les travailler pas à pas, avec des repères et des doigtés sur la partition. Le Nocturne op. 55 a sa partition complète, annotée.',
 };
 const vnum = v => String(v || '0').split('.').reduce((a, x, i) => a + (+x || 0) / Math.pow(100, i), 0);
 function pageHome() {
@@ -272,6 +278,7 @@ function pageHome() {
     tiles.append(h('a', { class: 'dom-tile', href: HUBS[k].href, 'data-hub': k }, h('span', { class: 'hub-ico', 'data-hub': k, html: ico(HUBS[k].icon) }), h('span', { class: 'dom-main' }, h('b', {}, HUBS[k].label), s)));
     return s;
   };
+  tile('pieces', 'Ce qui compte, les passages difficiles, la méthode pas à pas');
   const lv = String(store.get('sight.level') || '');
   tile('lecture', `De vrais extraits, et le coup d’œil${lv ? ` · extraits ${{ '1rh': 'niveau 1, main droite', '1lh': 'niveau 1, main gauche' }[lv] || 'niveau ' + lv}` : ''}`);
   const sQ = tile('quinze', 'Rythme à deux mains, accords, improvisation à deux mains');
@@ -291,6 +298,48 @@ function pageHome() {
       <li>Vérifie dans <a href="#/outils/clavier">Test du clavier</a> : les touches jouées s’allument.</li></ol></div></details>`);
   }
   return () => offs.forEach(f => { try { f(); } catch (e) { /* */ } });
+}
+
+/* ================================================================== */
+/* Tes pièces, comme avec un prof (V11.2)                              */
+/* ================================================================== */
+async function pagePieces() {
+  const tok = navToken;
+  const m = await import('./tool-pieces.js');
+  if (!stillHere(tok)) return null;
+  const page = h('div', { class: 'page' });
+  page.innerHTML = crumbs([{ label: 'Accueil', href: '#/' }, { label: 'Tes pièces' }]) +
+    hubHead('pieces', 'Pour chaque pièce : ce qui compte, puis les passages difficiles et comment les travailler, pas à pas.');
+  const host = h('div');
+  page.append(host);
+  main.append(page);
+  return m.mountPieceList(host);
+}
+
+async function pagePiece(id, sub = null) {
+  const tok = navToken;
+  const m = await import('./tool-pieces.js');
+  if (!stillHere(tok)) return null;
+  const p = m.pieceById(id);
+  if (!p) { location.replace('#/pieces'); return null; }
+  const page = h('div', { class: 'page' });
+  const host = h('div', { class: 'piece-page' });
+  if (sub === 'partition') {
+    if (!p.full) { location.replace(`#/piece/${id}`); return null; }
+    page.classList.add('fs-page');
+    page.innerHTML = crumbs([{ label: 'Accueil', href: '#/' }, { label: 'Tes pièces', href: '#/pieces' }, { label: p.title, href: `#/piece/${id}` }, { label: 'Partition complète' }]) +
+      `<div class="page-head"><h1>Partition complète, annotée</h1><p class="lead">${esc(p.title)} · ${esc(p.meta)}</p></div>`;
+    page.append(host);
+    main.append(page);
+    const un = await m.mountFullScore(host, id);
+    if (!stillHere(tok)) { un(); return null; }
+    return un;
+  }
+  page.innerHTML = crumbs([{ label: 'Accueil', href: '#/' }, { label: 'Tes pièces', href: '#/pieces' }, { label: p.title }]) +
+    `<div class="page-head"><h1>${esc(p.title)}</h1><p class="lead">${esc(p.composer)} · ${esc(p.meta)}</p></div>`;
+  page.append(host);
+  main.append(page);
+  return m.mountPiece(host, id, sub);
 }
 
 /* ================================================================== */

@@ -93,7 +93,9 @@ export function mountScore(el, cfg) {
     }
     try { drawPedal(score, P); } catch (e) { /* marques facultatives */ }
   };
-  const pedOn = () => store.get('settings.pedalMarks') !== false;
+  // V11.2 : la pédale dessinée est cachée par défaut (« pédale et son, plus allégé ») ; le bouton « Pédale » la montre.
+  // Nouveau réglage (pedalDrawn) : l'ancien (pedalMarks, vrai par défaut depuis la V8.6) n'est plus lu.
+  const pedOn = () => store.get('settings.pedalDrawn') === true;
   frame.classList.toggle('ped-off', !pedOn());
   const pedBtn = hasPedal ? h('button', { class: 'btn sm' + (pedOn() ? ' on' : ''), type: 'button', 'aria-pressed': String(pedOn()), title: 'Afficher sous la portée la pédale de l’écoute (trait : enfoncée ; encoche : changement ; pointillés : demi-pédale)' }, 'Pédale') : null;
   const paintPedBtn = () => {
@@ -102,9 +104,9 @@ export function mountScore(el, cfg) {
     pedBtn.setAttribute('aria-pressed', String(on));
     frame.classList.toggle('ped-off', !on);
   };
-  pedBtn?.addEventListener('click', () => store.set('settings.pedalMarks', !pedOn()));
+  pedBtn?.addEventListener('click', () => store.set('settings.pedalDrawn', !pedOn()));
   // un seul réglage pour toutes les partitions de la page
-  const unPed = pedBtn ? store.subscribe(path => { if (path === 'settings.pedalMarks' || path === 'settings') paintPedBtn(); }) : null;
+  const unPed = pedBtn ? store.subscribe(path => { if (path === 'settings.pedalDrawn' || path === 'settings') paintPedBtn(); }) : null;
   showPedal(ped);
 
   // Boutons lecture (une version ou plusieurs variantes à comparer)

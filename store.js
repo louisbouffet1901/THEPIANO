@@ -30,7 +30,8 @@ const DEFAULTS = () => ({
     voice: 'grave',      // tessiture pour les exercices de chant : 'grave' | 'aigue'
     voiceRange: null,    // tessiture mesurée [grave, aigu] en MIDI (outil « Trouver ma voix »)
     voiceMode: 'measured', // 'measured' : tessiture mesurée si elle existe ; 'preset' : voix grave / aiguë
-    pedalMarks: true,    // pédale de l'écoute dessinée sous les partitions (V8.6, bouton « Pédale » des options)
+    pedalMarks: true,    // V8.6 à V11.1 : pédale dessinée sous les partitions (n'est plus lu)
+    pedalDrawn: false,   // V11.2 : pédale de l'écoute dessinée sous les partitions (bouton « Pédale »), cachée par défaut
   },
   pieces: {},          // options par pièce (ex. { byHeart: true })
   sight: {},           // lecture à vue : niveau choisi, progression par niveau (cible, extraits lus, essais), tempo
