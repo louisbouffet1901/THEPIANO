@@ -45,6 +45,8 @@ const routes = [
   [/^#\/pieces$/, pagePieces],
   [/^#\/piece\/([\w-]+)(?:\/([\w-]+))?$/, pagePiece],
   [/^#\/interpretation\/([\w-]+)$/, pageInterpFiche],
+  [/^#\/oreille$/, pageOreille],
+  [/^#\/outils\/oreille(\/.*)?$/, go('#/oreille')],
   [/^#\/interpretation$/, go('#/pieces#interpreter')],
   [/^#\/pieces#interpreter$/, pagePieces],
   [/^#\/technique$/, pageTechnique],
@@ -117,7 +119,7 @@ const HUBS = {
 function hubOf(hash) {
   const h0 = hash || '#/';
   if (/^#?\/?$/.test(h0)) return 'home';
-  const rules = [[/^#\/(piece|interpretation)/, 'pieces'], [/^#\/technique/, 'technique'], [/^#\/lecture/, 'lecture'], [/^#\/quinze/, 'quinze'], [/^#\/impro/, 'impro'], [/^#\/theorie/, 'theorie'], [/^#\/(reglages|outils\/)/, 'reglages']];
+  const rules = [[/^#\/(piece|interpretation|oreille)/, 'pieces'], [/^#\/technique/, 'technique'], [/^#\/lecture/, 'lecture'], [/^#\/quinze/, 'quinze'], [/^#\/impro/, 'impro'], [/^#\/theorie/, 'theorie'], [/^#\/(reglages|outils\/)/, 'reglages']];
   for (const [re, k] of rules) if (re.test(h0)) return k;
   return null;
 }
@@ -252,6 +254,7 @@ const NEWS = {
   '11.2': '<b>Tes pièces reviennent</b>, comme avec un prof : pour chaque pièce, ce qui compte, puis les passages difficiles et comment les travailler pas à pas, avec des repères et des doigtés sur la partition. Le Nocturne op. 55 a sa partition complète, annotée.',
   '11.3': '<b>La technique revient</b>, en 13 fiches courtes : ce qui compte, le geste à écouter ou à voir, un ou deux exercices vérifiés au piano, et les passages de tes pièces où il sert. Depuis un passage difficile, « Technique » mène à la fiche utile.',
   '11.4': '<b>L’interprétation revient</b>, en 8 fiches courtes dans « Tes pièces » : la phrase, chanter au piano, le rubato, écouter les grands interprètes, le contraste, l’harmonie, les ornements, Debussy. Chaque passage difficile renvoie aux fiches utiles.',
+  '11.5': '<b>L’oreille musicale</b>, dans « Tes pièces » : le même passage joué de deux façons (équilibre, phrasé, rubato, pédale, pianissimo). Laquelle est la plus musicale ? Puis imite-la au piano : l’appli mesure ce qui compte, et tu te réécoutes juste après le modèle.',
 };
 const vnum = v => String(v || '0').split('.').reduce((a, x, i) => a + (+x || 0) / Math.pow(100, i), 0);
 function pageHome() {
@@ -287,7 +290,7 @@ function pageHome() {
     tiles.append(h('a', { class: 'dom-tile', href: HUBS[k].href, 'data-hub': k }, h('span', { class: 'hub-ico', 'data-hub': k, html: ico(HUBS[k].icon) }), h('span', { class: 'dom-main' }, h('b', {}, HUBS[k].label), s)));
     return s;
   };
-  tile('pieces', 'Ce qui compte, les passages difficiles, la méthode pas à pas · interpréter, en 8 fiches');
+  tile('pieces', 'Ce qui compte, les passages difficiles, la méthode pas à pas · interpréter · l’oreille musicale');
   const sTe = tile('technique', '13 fiches courtes : le geste, l’exercice, la vérification au piano');
   const lv = String(store.get('sight.level') || '');
   tile('lecture', `De vrais extraits, et le coup d’œil${lv ? ` · extraits ${{ '1rh': 'niveau 1, main droite', '1lh': 'niveau 1, main gauche' }[lv] || 'niveau ' + lv}` : ''}`);
@@ -323,7 +326,7 @@ async function pagePieces() {
   if (!stillHere(tok)) return null;
   const page = h('div', { class: 'page' });
   page.innerHTML = crumbs([{ label: 'Accueil', href: '#/' }, { label: 'Tes pièces' }]) +
-    hubHead('pieces', 'Pour chaque pièce : ce qui compte, puis les passages difficiles et comment les travailler, pas à pas. Et l’interprétation, en fiches courtes.');
+    hubHead('pieces', 'Pour chaque pièce : ce qui compte, puis les passages difficiles et comment les travailler, pas à pas. Et l’interprétation en fiches courtes, et l’oreille musicale.');
   const host = h('div');
   page.append(host);
   main.append(page);
@@ -401,6 +404,20 @@ async function pageInterpFiche(id) {
   page.append(host);
   main.append(page);
   return m.mountInterpFiche(host, id);
+}
+
+/* L'oreille musicale (V11.5), dans « Tes pièces » */
+async function pageOreille() {
+  const tok = navToken;
+  const m = await import('./tool-oreille.js');
+  if (!stillHere(tok)) return null;
+  const page = h('div', { class: 'page' });
+  page.innerHTML = crumbs([{ label: 'Accueil', href: '#/' }, { label: 'Tes pièces', href: '#/pieces' }, { label: 'L’oreille musicale' }]) +
+    `<div class="page-head"><h1>L’oreille musicale</h1><p class="lead">Le même passage, joué de deux façons. Laquelle chante, respire, garde le temps ? Choisis, puis imite la bonne au piano et réécoute-toi juste après le modèle.</p></div>`;
+  const host = h('div', { class: 'or-page' });
+  page.append(host);
+  main.append(page);
+  return m.mountOreille(host);
 }
 
 /* ================================================================== */

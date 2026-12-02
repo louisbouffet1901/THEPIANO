@@ -2277,3 +2277,26 @@ details.pas > summary::before { flex: none; }
 /* V11.4 : interprétation en fiches, dans « Tes pièces » */
 .interp-page { --hc: #8a3f6f; }
 .interp-list { margin-bottom: 8px; }
+/* V11.5 : l'oreille musicale */
+.or-page { --hc: #2e7a4c; }
+.or-dots { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 14px; }
+.or-dot { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--surface); font: inherit; font-size: 13px; font-weight: 650; color: var(--text-2); cursor: pointer; font-variant-numeric: tabular-nums; }
+.or-dot.on { border-color: var(--hc); box-shadow: 0 0 0 2px var(--hc) inset; color: var(--text); }
+.or-dot.ok { background: #e3f1e8; color: #2e7a4c; }
+.or-dot.no { background: #fbe9e6; color: #b0291f; }
+.or-card { max-width: none; }
+.or-card h3 { font-size: 18px; }
+.or-score { margin: 8px 0 12px; }
+.or-ans .btn { min-width: 120px; }
+.or-ans .btn.or-good { background: #2e7a4c; border-color: #2e7a4c; color: #fff; opacity: 1; }
+.or-ans .btn.or-bad { background: #fbe9e6; border-color: #e3b1a9; color: #b0291f; opacity: 1; }
+.or-fb { margin-top: 12px; }
+.or-verdict { padding: 8px 12px; border-radius: 8px; font-size: 15px; line-height: 1.5; }
+.or-verdict.ok { background: #e9f4ec; }
+.or-verdict.no { background: #fbefe9; }
+.or-imit { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.or-imit h4 { margin: 0 0 6px; font-size: 15px; }
+.or-imit > p { margin: 0 0 10px; font-size: 14.5px; color: var(--text-2); }
+.or-grid { margin-top: 10px; }
+.or-hint { margin: 8px 0 0; color: var(--text-3); }
+a.or-entry { margin-top: 0; }

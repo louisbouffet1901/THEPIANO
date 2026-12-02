@@ -10,6 +10,7 @@ import { annotateAbc, styleMarks } from './annotate.js';
 import { techById } from './content-tech-index.js';
 import { INTERP_INDEX, interpById } from './content-interp-index.js';
 import { store } from './store.js';
+import { QUESTIONS } from './content-oreille.js';
 
 export { PIECES, pieceById };
 
@@ -43,6 +44,14 @@ export function mountPieceList(el) {
       h('span', { class: 't' }, h('b', {}, f.title), ' ', h('span', {}, f.summary)))));
   });
   el.append(ul2);
+  // V11.5 : l'oreille musicale
+  const r = store.get('oreille.res') || {};
+  const okN = QUESTIONS.filter(q => r[q.id] && r[q.id].ok).length;
+  el.append(h('div', { class: 'section-title', id: 'oreille' }, h('h2', {}, 'L’oreille musicale')),
+    h('a', { class: 'card piece-full or-entry', href: '#/oreille' },
+      h('span', { class: 'pf-ico', html: '<svg viewBox="0 0 24 24"><path d="M8 10a4 4 0 1 1 8 0c0 3-3 4-3 7a3 3 0 0 1-5 2"/><path d="M11 10a1 1 0 1 1 2 0"/></svg>' }),
+      h('span', {}, h('b', {}, 'Laquelle est la plus musicale ?'),
+        h('small', {}, `Le même passage joué de deux façons : choisis, puis imite la bonne au piano. ${okN ? `${okN} comparaison${okN > 1 ? 's' : ''} réussie${okN > 1 ? 's' : ''} sur ${QUESTIONS.length}.` : `${QUESTIONS.length} comparaisons, tirées de tes pièces.`}`))));
   if (location.hash.endsWith('#interpreter')) requestAnimationFrame(() => document.getElementById('interpreter')?.scrollIntoView({ block: 'start' }));
   return () => {};
 }

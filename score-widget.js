@@ -95,9 +95,10 @@ export function mountScore(el, cfg) {
   };
   // V11.2 : la pédale dessinée est cachée par défaut (« pédale et son, plus allégé ») ; le bouton « Pédale » la montre.
   // Nouveau réglage (pedalDrawn) : l'ancien (pedalMarks, vrai par défaut depuis la V8.6) n'est plus lu.
-  const pedOn = () => store.get('settings.pedalDrawn') === true;
+  // V11.5 : pedalBtn: false (oreille musicale) : ni bouton ni dessin, la pédale ne doit pas trahir la bonne version
+  const pedOn = () => cfg.pedalBtn !== false && store.get('settings.pedalDrawn') === true;
   frame.classList.toggle('ped-off', !pedOn());
-  const pedBtn = hasPedal ? h('button', { class: 'btn sm' + (pedOn() ? ' on' : ''), type: 'button', 'aria-pressed': String(pedOn()), title: 'Afficher sous la portée la pédale de l’écoute (trait : enfoncée ; encoche : changement ; pointillés : demi-pédale)' }, 'Pédale') : null;
+  const pedBtn = hasPedal && cfg.pedalBtn !== false ? h('button', { class: 'btn sm' + (pedOn() ? ' on' : ''), type: 'button', 'aria-pressed': String(pedOn()), title: 'Afficher sous la portée la pédale de l’écoute (trait : enfoncée ; encoche : changement ; pointillés : demi-pédale)' }, 'Pédale') : null;
   const paintPedBtn = () => {
     const on = pedOn();
     pedBtn.classList.toggle('on', on);
