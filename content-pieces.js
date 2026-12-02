@@ -4,7 +4,8 @@
 // `fingers` (doigts des notes successives à partir de ce rang). Les textes reprennent les cartes de pièce de la V10.2
 // (content-piecemap.js), vérifiées alors sur les partitions ; les doigtés sont des propositions (à comparer avec l'édition).
 // Retiré par rapport à la V10.2 : états des sections, objectif de date, filage, analyse des prises, import de partitions.
-// V11.3 : `tech` = fiches de technique utiles au passage (liens « À travailler aussi » ; la fiche renvoie au passage).
+// V11.3 : `tech` = fiches de technique utiles au passage ; V11.4 : `interp` = fiches d'interprétation (liens dans le passage ;
+// chaque fiche renvoie aux passages).
 
 // versions à écouter : une recherche YouTube (les vidéos changent, la recherche reste)
 const yt = (label, q) => ({ label, url: `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}` });
@@ -35,6 +36,7 @@ export const PIECES = [
       {
         id: 'chant', from: 1, to: 4, title: 'Le chant et la main gauche', ex: 'OP55.e1', bpm: 60,
         tech: ['n1-t4', 'n1-t3', 'n1-t5'],
+        interp: ['n1-i1', 'n1-i2', 'n1-i3'],
         why: 'Faire chanter une mélodie lente au-dessus d’une main gauche qui marche, sans que les accords la couvrent.',
         method: [
           'La mélodie seule, en la chantant : chaque note longue écoutée jusqu’au bout, la suivante repart du niveau atteint.',
@@ -51,6 +53,7 @@ export const PIECES = [
       {
         id: 'fioriture', from: 13, to: 14, title: 'Le trille et la fioriture', ex: 'OP55.e3', bpm: 60,
         tech: ['n2-t1'],
+        interp: ['n2-i3', 'n1-i3'],
         why: 'Un trille, puis cinq notes rapides logées dans le dernier temps : la tentation est de ralentir la main gauche pour les attendre.',
         method: [
           'Sans ornement d’abord : le do, le si♭, puis les cinq notes, lentement.',
@@ -64,6 +67,7 @@ export const PIECES = [
       },
       {
         id: 'triolets', from: 27, to: 28, title: 'Les triolets contre la main gauche', ex: 'OP55.e5', bpm: 60,
+        interp: ['n1-i3'],
         why: 'Trois croches à droite contre une noire à gauche, avec un saut d’octave au milieu : les mains doivent rester indépendantes.',
         method: [
           'La main gauche seule, au métronome.',
@@ -80,6 +84,7 @@ export const PIECES = [
       {
         id: 'septolet', from: 42, to: 44, title: 'Le septolet', ex: 'OP55.e5b', bpm: 60,
         tech: ['n2-t1'],
+        interp: ['n2-i3'],
         why: 'Sept croches dans deux temps, avec un saut d’octave au départ : seul le premier temps est commun aux deux mains.',
         method: [
           'Repère les deux points de rencontre : le premier temps ensemble ; le 2e temps de la main gauche tombe entre la 4e et la 5e note.',
@@ -97,6 +102,7 @@ export const PIECES = [
       {
         id: 'piumosso', from: 48, to: 52, title: 'Più mosso : octaves et accords', ex: 'OP55.e6', bpm: 66,
         tech: ['n2-t5', 'n1-t2'],
+        interp: ['n2-i1'],
         why: 'Des octaves en triolets dans le grave, auxquelles répondent des accords : agité, mais sans dureté.',
         method: [
           'Les octaves seules, par temps : une impulsion sur la première note de chaque triolet, poignet souple.',
@@ -127,6 +133,7 @@ export const PIECES = [
       {
         id: 'coda', from: 77, to: 80, title: 'La coda, molto legato', ex: 'OP55.e9', bpm: 56,
         tech: ['n1-t3', 'n2-t7'],
+        interp: ['n1-i2'],
         why: 'Des triolets en grands arcs (octaves, septièmes, sixtes) au-dessus de la basse et des accords : la main doit pivoter sans dureté.',
         method: [
           'La main droite seule, molto legato : chaque arc d’un seul geste, la main qui pivote sur le pouce.',
@@ -163,6 +170,7 @@ export const PIECES = [
       {
         id: 'chant', from: 1, to: 8, title: 'Le chant et la main gauche à trois voix', ex: 'OP15.e1', bpm: 60,
         tech: ['n2-t3', 'n1-t4'],
+        interp: ['n2-i2', 'n1-i1'],
         why: 'Trois voix à la main gauche (basse, noires, triolets) sous une mélodie simple : tout doit rester transparent.',
         method: [
           'La main gauche seule, voix par voix : la basse, puis les noires, puis les triolets.',
@@ -177,6 +185,7 @@ export const PIECES = [
       },
       {
         id: 'sommet', from: 17, to: 24, title: 'Le sommet et la fioriture', ex: 'OP15.e2', bpm: 60,
+        interp: ['n1-i1', 'n2-i3'],
         why: 'Garder le sommet pour la bonne note (le ré de la m. 20), puis une fioriture qui doit sonner comme une vocalise.',
         method: [
           'La fioriture seule : d’abord les notes d’appui, puis le groupe entier, d’un seul geste.',
@@ -192,6 +201,7 @@ export const PIECES = [
       {
         id: 'orage', from: 25, to: 28, title: 'Con fuoco : les doubles notes', ex: 'OP15.e3', bpm: 80,
         tech: ['n2-t2', 'n2-t1'],
+        interp: ['n2-i1'],
         why: 'Des doubles notes alternées en sextolets, longtemps, vite : la main se crispe si le geste vient des doigts.',
         method: [
           'Très lentement, en rotation de l’avant-bras : le poignet bascule d’une double note à l’autre.',
@@ -205,6 +215,7 @@ export const PIECES = [
       {
         id: 'gauche', from: 29, to: 32, title: 'La mélodie à la main gauche', ex: 'OP15.e4', bpm: 80,
         tech: ['n1-t4'],
+        interp: ['n1-i2'],
         why: 'La mélodie passe dans le registre du violoncelle, sous une main droite pleine de notes qui doit rester au second plan.',
         method: [
           'La mélodie de la main gauche seule, chantée.',
@@ -217,6 +228,7 @@ export const PIECES = [
       {
         id: 'octaves', from: 41, to: 44, title: 'La mélodie dans le grave', ex: 'OP15.e6', bpm: 80,
         tech: ['n2-t5'],
+        interp: ['n2-i1'],
         why: 'La mélodie descend dans le grave, en partie en octaves, sous les doubles notes de la main droite : pleine, mais sans dureté.',
         method: [
           'La main gauche seule : la mélodie chantée, les octaves avec le poids du bras, poignet souple.',
@@ -229,6 +241,7 @@ export const PIECES = [
       {
         id: 'septolet', from: 53, to: 55, title: 'Le septolet de la reprise', ex: 'OP15.e5', bpm: 60,
         tech: ['n2-t4'],
+        interp: ['n2-i3'],
         why: 'Un ornement de sept notes dans un temps, qui doit sonner plus léger que les notes qu’il orne.',
         method: [
           'Les notes d’appui seules, puis le septolet seul, souplement (doigté proposé 3-4-3-2-3-4-5, la main sans bouger).',
@@ -265,6 +278,7 @@ export const PIECES = [
       {
         id: 'debut', from: 1, to: 4, title: 'Le début : les duolets', ex: 'CLAIR.e1', bpm: 40,
         tech: ['n2-t4'],
+        interp: ['n2-i5'],
         why: 'Une mesure à 9/8 troublée par des duolets : la musique doit flotter sans paraître hésitante.',
         method: [
           'Les duolets en comptant trois croches par temps, puis sans compter.',
@@ -280,6 +294,7 @@ export const PIECES = [
       {
         id: 'rubato', from: 15, to: 18, title: 'Tempo rubato : les accords', ex: 'CLAIR.e2', bpm: 40,
         tech: ['n1-t4', 'n1-t5'],
+        interp: ['n2-i5', 'n1-i3'],
         why: 'Des accords parallèles aux deux mains, chacun appuyé : il faut faire chanter la voix du haut et respirer avec la phrase.',
         method: [
           'Les accords lentement, la voix du haut un peu plus forte.',
@@ -295,6 +310,7 @@ export const PIECES = [
       {
         id: 'arpeges', from: 27, to: 42, title: 'Les arpèges', ex: null,
         tech: ['n2-t7', 'n1-t5'],
+        interp: ['n2-i5'],
         why: 'La main gauche, relayée par la droite, déroule des arpèges sur plusieurs octaves sous une mélodie en accords.',
         method: [
           'Les arpèges de la main gauche seuls, par groupes, poignet souple, le pouce qui passe sans bruit.',
@@ -306,6 +322,7 @@ export const PIECES = [
       {
         id: 'retour', from: 51, to: 65, title: 'Le retour, ppp', ex: null,
         tech: ['n2-t4'],
+        interp: ['n2-i5'],
         why: 'Le thème revient à l’octave, le plus doux de la pièce, porté par des arpèges qui ne doivent pas avoir de trou.',
         method: [
           'Les arpèges de la main gauche seuls, très doux.',
@@ -339,6 +356,7 @@ export const PIECES = [
       {
         id: 'mg', title: 'La main gauche de valse',
         tech: ['n2-t7', 'n1-t5'],
+        interp: ['n1-i3'],
         why: 'Une basse et deux accords à chaque mesure : sans attention, les accords sont aussi forts que la basse et la valse devient lourde.',
         method: [
           'La main gauche seule : la basse plus profonde, les accords légers et courts.',
@@ -350,6 +368,7 @@ export const PIECES = [
       {
         id: 'chant', title: 'Le chant et ses montées',
         tech: ['n1-t3'],
+        interp: ['n1-i2', 'n1-i3'],
         why: 'La mélodie legato avec ses appuis sur les notes longues ; les groupes de croches qui montent doivent sonner comme une respiration.',
         method: [
           'La mélodie seule, legato, en chantant les notes longues.',
@@ -360,6 +379,7 @@ export const PIECES = [
       },
       {
         id: 'ornements', title: 'Les ornements, et le trait de l’épisode en la majeur',
+        interp: ['n2-i3'],
         why: 'Petites notes, trille de la fin et trait orné : la tentation est de retarder la basse.',
         method: [
           'Les petites notes et le trille souplement sur le temps, sans retarder la basse.',
@@ -393,6 +413,7 @@ export const PIECES = [
       {
         id: 'arpeges', title: 'Les arpèges de la main gauche',
         tech: ['n2-t7'],
+        interp: ['n1-i2'],
         why: 'Ils couvrent plus d’une octave : la main doit se déplacer latéralement sans à-coup, et la basse doit durer.',
         method: [
           'En accords bloqués d’abord (toutes les notes d’un arpège ensemble) : tu apprends la géographie.',
@@ -404,6 +425,7 @@ export const PIECES = [
       {
         id: 'chant', title: 'Le chant malinconico',
         tech: ['n1-t3', 'n1-t4'],
+        interp: ['n1-i2', 'n1-i3'],
         why: 'Une mélodie lente qui doit chanter comme au nocturne, au-dessus d’une main gauche plus mobile.',
         method: [
           'La mélodie seule : notes longues tenues, légère décroissance, la note suivante qui repart du niveau atteint.',
@@ -415,6 +437,7 @@ export const PIECES = [
       {
         id: 'agitato', title: 'Les triolets et le più agitato',
         tech: ['n2-t7'],
+        interp: ['n2-i1'],
         why: 'La main gauche passe aux triolets avec des sauts, pendant que le thème s’épaissit en accords et en octaves.',
         method: [
           'Les sauts de la main gauche lentement, en regardant le clavier au début.',
@@ -468,6 +491,7 @@ export const PIECES = [
       {
         id: 'centre', title: 'La partie centrale',
         tech: ['n1-t3'],
+        interp: ['n2-i1'],
         why: 'Changement complet de toucher : legato, doux, pédale plus présente. Le contraste fait la pièce.',
         method: [
           'La partie centrale seule, legato, nuance douce.',

@@ -2274,3 +2274,6 @@ details.pas > summary::before { flex: none; }
 .tech-pieces { margin: 14px 0 0; font-size: 14.5px; line-height: 1.6; color: var(--text-2); }
 .pas-tech { margin: 4px 0 8px; color: var(--text-2); }
 @media (max-width: 420px) { .tab { font-size: 10.5px; letter-spacing: -.01em; padding: 4px 0; } }
+/* V11.4 : interprétation en fiches, dans « Tes pièces » */
+.interp-page { --hc: #8a3f6f; }
+.interp-list { margin-bottom: 8px; }

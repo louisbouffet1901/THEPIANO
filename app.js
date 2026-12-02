@@ -44,6 +44,9 @@ const routes = [
   [/^#?\/?$/, pageHome],
   [/^#\/pieces$/, pagePieces],
   [/^#\/piece\/([\w-]+)(?:\/([\w-]+))?$/, pagePiece],
+  [/^#\/interpretation\/([\w-]+)$/, pageInterpFiche],
+  [/^#\/interpretation$/, go('#/pieces#interpreter')],
+  [/^#\/pieces#interpreter$/, pagePieces],
   [/^#\/technique$/, pageTechnique],
   [/^#\/technique\/([\w-]+)$/, pageTechFiche],
   [/^#\/lecture$/, pageLecture],
@@ -59,7 +62,7 @@ const routes = [
   [/^#\/outils\/rythme$/, go('#/quinze')],
   [/^#\/outils\/(impro|composition)$/, go('#/impro')],
   [/^#\/(outils\/theorie|maitrise|theorie\/(cartes|defis)(\/.*)?)$/, go('#/theorie')],
-  [/^#\/lecon\/([\w-]+)$/, id => { location.replace(/-im/.test(id) ? `#/impro/${id}` : /-th/.test(id) ? `#/theorie/${id}` : /^n\d-t\d+$/.test(id) ? `#/technique/${id}` : '#/'); }],
+  [/^#\/lecon\/([\w-]+)$/, id => { location.replace(/-im/.test(id) ? `#/impro/${id}` : /-th/.test(id) ? `#/theorie/${id}` : /^n\d-t\d+$/.test(id) ? `#/technique/${id}` : { 'n1-i4': '#/piece/op55-1', 'n2-i4': '#/piece/op15-1' }[id] || (/^n\d-i\d+$/.test(id) ? `#/interpretation/${id}` : '#/')); }],
 ];
 
 /** Jeton de navigation : une page asynchrone vérifie qu'elle est toujours affichée avant d'écrire. */
@@ -114,7 +117,7 @@ const HUBS = {
 function hubOf(hash) {
   const h0 = hash || '#/';
   if (/^#?\/?$/.test(h0)) return 'home';
-  const rules = [[/^#\/piece/, 'pieces'], [/^#\/technique/, 'technique'], [/^#\/lecture/, 'lecture'], [/^#\/quinze/, 'quinze'], [/^#\/impro/, 'impro'], [/^#\/theorie/, 'theorie'], [/^#\/(reglages|outils\/)/, 'reglages']];
+  const rules = [[/^#\/(piece|interpretation)/, 'pieces'], [/^#\/technique/, 'technique'], [/^#\/lecture/, 'lecture'], [/^#\/quinze/, 'quinze'], [/^#\/impro/, 'impro'], [/^#\/theorie/, 'theorie'], [/^#\/(reglages|outils\/)/, 'reglages']];
   for (const [re, k] of rules) if (re.test(h0)) return k;
   return null;
 }
@@ -248,6 +251,7 @@ const NEWS = {
   '11.1': '<b>Lecture à vue :</b> trois exercices de « Lire par formes » reviennent (chaînes, sauts, lire en avance), chacun avec « Ce qui compte », et une fiche courte « Conseils et méthode ». <b>Improvisation :</b> les mots des leçons sont expliqués, et une consigne « Avant de commencer » remplace les échauffements retirés.',
   '11.2': '<b>Tes pièces reviennent</b>, comme avec un prof : pour chaque pièce, ce qui compte, puis les passages difficiles et comment les travailler pas à pas, avec des repères et des doigtés sur la partition. Le Nocturne op. 55 a sa partition complète, annotée.',
   '11.3': '<b>La technique revient</b>, en 13 fiches courtes : ce qui compte, le geste à écouter ou à voir, un ou deux exercices vérifiés au piano, et les passages de tes pièces où il sert. Depuis un passage difficile, « Technique » mène à la fiche utile.',
+  '11.4': '<b>L’interprétation revient</b>, en 8 fiches courtes dans « Tes pièces » : la phrase, chanter au piano, le rubato, écouter les grands interprètes, le contraste, l’harmonie, les ornements, Debussy. Chaque passage difficile renvoie aux fiches utiles.',
 };
 const vnum = v => String(v || '0').split('.').reduce((a, x, i) => a + (+x || 0) / Math.pow(100, i), 0);
 function pageHome() {
@@ -283,7 +287,7 @@ function pageHome() {
     tiles.append(h('a', { class: 'dom-tile', href: HUBS[k].href, 'data-hub': k }, h('span', { class: 'hub-ico', 'data-hub': k, html: ico(HUBS[k].icon) }), h('span', { class: 'dom-main' }, h('b', {}, HUBS[k].label), s)));
     return s;
   };
-  tile('pieces', 'Ce qui compte, les passages difficiles, la méthode pas à pas');
+  tile('pieces', 'Ce qui compte, les passages difficiles, la méthode pas à pas · interpréter, en 8 fiches');
   const sTe = tile('technique', '13 fiches courtes : le geste, l’exercice, la vérification au piano');
   const lv = String(store.get('sight.level') || '');
   tile('lecture', `De vrais extraits, et le coup d’œil${lv ? ` · extraits ${{ '1rh': 'niveau 1, main droite', '1lh': 'niveau 1, main gauche' }[lv] || 'niveau ' + lv}` : ''}`);
@@ -319,7 +323,7 @@ async function pagePieces() {
   if (!stillHere(tok)) return null;
   const page = h('div', { class: 'page' });
   page.innerHTML = crumbs([{ label: 'Accueil', href: '#/' }, { label: 'Tes pièces' }]) +
-    hubHead('pieces', 'Pour chaque pièce : ce qui compte, puis les passages difficiles et comment les travailler, pas à pas.');
+    hubHead('pieces', 'Pour chaque pièce : ce qui compte, puis les passages difficiles et comment les travailler, pas à pas. Et l’interprétation, en fiches courtes.');
   const host = h('div');
   page.append(host);
   main.append(page);
@@ -381,6 +385,22 @@ async function pageTechFiche(id) {
   page.append(host);
   main.append(page);
   return m.mountTechFiche(host, id);
+}
+
+/* L'interprétation en fiches courtes (V11.4), dans « Tes pièces » */
+async function pageInterpFiche(id) {
+  const tok = navToken;
+  const m = await import('./tool-interp.js');
+  if (!stillHere(tok)) return null;
+  const f = m.ficheById(id);
+  if (!f) { location.replace('#/pieces'); return null; }
+  const page = h('div', { class: 'page' });
+  page.innerHTML = crumbs([{ label: 'Accueil', href: '#/' }, { label: 'Tes pièces', href: '#/pieces' }, { label: 'Interpréter', href: '#/pieces#interpreter' }]) +
+    `<div class="page-head"><h1>${esc(f.title)}</h1><p class="lead">${esc(f.summary)}</p></div>`;
+  const host = h('div', { class: 'tech-page interp-page' });
+  page.append(host);
+  main.append(page);
+  return m.mountInterpFiche(host, id);
 }
 
 /* ================================================================== */

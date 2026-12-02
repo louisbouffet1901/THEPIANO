@@ -8,6 +8,8 @@ import { frenchSpacing } from './steps.js';
 import { PIECES, pieceById } from './content-pieces.js';
 import { annotateAbc, styleMarks } from './annotate.js';
 import { techById } from './content-tech-index.js';
+import { INTERP_INDEX, interpById } from './content-interp-index.js';
+import { store } from './store.js';
 
 export { PIECES, pieceById };
 
@@ -21,6 +23,7 @@ export const piecesLine = () => `${PIECES.length} pièces · ce qui compte, les 
 /* Liste des pièces                                                    */
 /* ------------------------------------------------------------------ */
 export function mountPieceList(el) {
+  el.append(h('div', { class: 'section-title' }, h('h2', {}, 'Les pièces')));
   const ul = h('ul', { class: 'lesson-list piece-list' });
   PIECES.forEach((p, i) => {
     const n = scoreOf(p);
@@ -29,6 +32,18 @@ export function mountPieceList(el) {
       h('span', { class: 't' }, h('b', {}, p.title), ' ', h('span', {}, `${p.composer} · ${p.passages.length} passages${n ? `, ${n} sur la partition` : ', conseils pour ta partition'}`)))));
   });
   el.append(ul);
+  // V11.4 : l'interprétation, en huit fiches courtes reliées aux passages
+  el.append(h('div', { class: 'section-title', id: 'interpreter' }, h('h2', {}, 'Interpréter')),
+    h('p', { class: 'small pas-lead' }, 'Ce qui fait de la musique avec tes notes : la phrase, le chant, le rubato, le contraste, l’harmonie, les ornements.'));
+  const ul2 = h('ul', { class: 'lesson-list interp-list' });
+  INTERP_INDEX.forEach((f, i) => {
+    const done = store.isDone(f.id);
+    ul2.append(h('li', { class: done ? 'done' : '' }, h('a', { href: `#/interpretation/${f.id}` },
+      h('span', { class: 'num' }, done ? '✓' : String(i + 1)),
+      h('span', { class: 't' }, h('b', {}, f.title), ' ', h('span', {}, f.summary)))));
+  });
+  el.append(ul2);
+  if (location.hash.endsWith('#interpreter')) requestAnimationFrame(() => document.getElementById('interpreter')?.scrollIntoView({ block: 'start' }));
   return () => {};
 }
 
@@ -79,6 +94,11 @@ function repList(marks, { withBar = false, link = null } = {}) {
   }
   return ol;
 }
+/** « Technique : … · … » sous un passage : les fiches utiles, par leur titre court. */
+const linkLine = (label, ids, byId, base) => {
+  const list = (ids || []).map(byId).filter(Boolean);
+  return list.length ? h('p', { class: 'small pas-tech' }, h('b', {}, `${label} : `), list.flatMap((t, i) => [i ? ' · ' : '', h('a', { href: `${base}${t.id}` }, t.short)])) : null;
+};
 const flash = li => { if (!li) return; li.classList.remove('flash'); void li.offsetWidth; li.classList.add('flash'); };
 
 /* ------------------------------------------------------------------ */
@@ -118,8 +138,8 @@ export function mountPiece(el, id, openId = null) {
       repHost,
       pas.fingers && pas.fingers.length ? h('p', { class: 'small muted pas-fing' }, 'Doigtés proposés sur la partition : compare-les avec ton édition et garde ceux qui tombent bien sous ta main.') : null,
       h('p', { class: 'pas-goal' }, h('b', {}, 'Objectif : '), pas.goal),
-      pas.tech && pas.tech.length ? h('p', { class: 'small pas-tech' }, h('b', {}, 'Technique : '),
-        pas.tech.map(techById).filter(Boolean).flatMap((t, i) => [i ? ' · ' : '', h('a', { href: `#/technique/${t.id}` }, t.short)])) : null);
+      linkLine('Technique', pas.tech, techById, '#/technique/'),
+      linkLine('Interprétation', pas.interp, interpById, '#/interpretation/'));
     list.append(d);
     let mounted = false;
     const mount = async () => {
@@ -165,7 +185,8 @@ export function mountPiece(el, id, openId = null) {
   el.append(plan);
   if (p.listen && p.listen.length) {
     el.append(h('p', { class: 'small listen-row' }, h('b', {}, 'Écouter : '),
-      p.listen.flatMap((l, i) => [i ? ' · ' : '', h('a', { href: l.url, target: '_blank', rel: 'noopener' }, l.label)]), ' (YouTube). Écoute une version avant de travailler un passage : tu sauras où tu vas.'));
+      p.listen.flatMap((l, i) => [i ? ' · ' : '', h('a', { href: l.url, target: '_blank', rel: 'noopener' }, l.label)]), ' (YouTube). Écoute une version avant de travailler un passage : tu sauras où tu vas. ',
+      h('a', { href: '#/interpretation/n1-i5' }, 'Comment écouter')));
   }
   return () => { alive = false; cleanups.forEach(f => { try { f(); } catch (e) { /* */ } }); };
 }
