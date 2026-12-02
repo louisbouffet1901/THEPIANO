@@ -7,6 +7,7 @@ import { ensureAbcjs } from './lazy.js';
 import { frenchSpacing } from './steps.js';
 import { PIECES, pieceById } from './content-pieces.js';
 import { annotateAbc, styleMarks } from './annotate.js';
+import { techById } from './content-tech-index.js';
 
 export { PIECES, pieceById };
 
@@ -116,7 +117,9 @@ export function mountPiece(el, id, openId = null) {
       h('ol', { class: 'pas-steps' }, pas.method.map(t => h('li', { html: t }))),
       repHost,
       pas.fingers && pas.fingers.length ? h('p', { class: 'small muted pas-fing' }, 'Doigtés proposés sur la partition : compare-les avec ton édition et garde ceux qui tombent bien sous ta main.') : null,
-      h('p', { class: 'pas-goal' }, h('b', {}, 'Objectif : '), pas.goal));
+      h('p', { class: 'pas-goal' }, h('b', {}, 'Objectif : '), pas.goal),
+      pas.tech && pas.tech.length ? h('p', { class: 'small pas-tech' }, h('b', {}, 'Technique : '),
+        pas.tech.map(techById).filter(Boolean).flatMap((t, i) => [i ? ' · ' : '', h('a', { href: `#/technique/${t.id}` }, t.short)])) : null);
     list.append(d);
     let mounted = false;
     const mount = async () => {

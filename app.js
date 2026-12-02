@@ -27,6 +27,7 @@ let cleanup = null;
 const NI = {
   home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   piece: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+  technique: '<path d="M7 20v-6l-3-3 4-7h3l1 4 4-2 3 3-6 5v6"/>',
   lecture: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   quinze: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M12 13.5l3 2M10 2.5h4M18.5 6.5l1.5-1.5"/>',
   impro: '<path d="M12 3v12"/><path d="M12 15a3 3 0 1 1-3-3"/><path d="M15 6c2 1 3 3 3 5"/>',
@@ -43,6 +44,8 @@ const routes = [
   [/^#?\/?$/, pageHome],
   [/^#\/pieces$/, pagePieces],
   [/^#\/piece\/([\w-]+)(?:\/([\w-]+))?$/, pagePiece],
+  [/^#\/technique$/, pageTechnique],
+  [/^#\/technique\/([\w-]+)$/, pageTechFiche],
   [/^#\/lecture$/, pageLecture],
   [/^#\/quinze$/, () => toolPage('Tes 15 minutes', 'Trois blocs de cinq minutes, quand tu veux : rythme à deux mains, accords, improvisation à deux mains.', () => import('./tool-quinze.js').then(m => el => m.mountQuinze(el)))],
   [/^#\/impro$/, pageImpro],
@@ -56,7 +59,7 @@ const routes = [
   [/^#\/outils\/rythme$/, go('#/quinze')],
   [/^#\/outils\/(impro|composition)$/, go('#/impro')],
   [/^#\/(outils\/theorie|maitrise|theorie\/(cartes|defis)(\/.*)?)$/, go('#/theorie')],
-  [/^#\/lecon\/([\w-]+)$/, id => { location.replace(/-im/.test(id) ? `#/impro/${id}` : /-th/.test(id) ? `#/theorie/${id}` : '#/'); }],
+  [/^#\/lecon\/([\w-]+)$/, id => { location.replace(/-im/.test(id) ? `#/impro/${id}` : /-th/.test(id) ? `#/theorie/${id}` : /^n\d-t\d+$/.test(id) ? `#/technique/${id}` : '#/'); }],
 ];
 
 /** Jeton de navigation : une page asynchrone vérifie qu'elle est toujours affichée avant d'écrire. */
@@ -101,6 +104,7 @@ function router() {
 const HUBS = {
   home: { href: '#/', label: 'Accueil', icon: 'home', tab: 'Accueil' },
   pieces: { href: '#/pieces', label: 'Tes pièces', icon: 'piece', tab: 'Pièces' },
+  technique: { href: '#/technique', label: 'Technique', icon: 'technique', tab: 'Technique' },
   lecture: { href: '#/lecture', label: 'Lecture à vue', icon: 'lecture', tab: 'Lecture' },
   quinze: { href: '#/quinze', label: 'Tes 15 minutes', icon: 'quinze', tab: '15 min' },
   impro: { href: '#/impro', label: 'Improvisation', icon: 'impro', tab: 'Impro' },
@@ -110,7 +114,7 @@ const HUBS = {
 function hubOf(hash) {
   const h0 = hash || '#/';
   if (/^#?\/?$/.test(h0)) return 'home';
-  const rules = [[/^#\/piece/, 'pieces'], [/^#\/lecture/, 'lecture'], [/^#\/quinze/, 'quinze'], [/^#\/impro/, 'impro'], [/^#\/theorie/, 'theorie'], [/^#\/(reglages|outils\/)/, 'reglages']];
+  const rules = [[/^#\/piece/, 'pieces'], [/^#\/technique/, 'technique'], [/^#\/lecture/, 'lecture'], [/^#\/quinze/, 'quinze'], [/^#\/impro/, 'impro'], [/^#\/theorie/, 'theorie'], [/^#\/(reglages|outils\/)/, 'reglages']];
   for (const [re, k] of rules) if (re.test(h0)) return k;
   return null;
 }
@@ -120,9 +124,9 @@ function renderNav(hash) {
     const x = HUBS[k];
     return `<a class="nav-link${cur === k ? ' active' : ''}" href="${x.href}"${cur === k ? ' aria-current="page"' : ''}>${ico(x.icon)}<span>${esc(x.label)}</span></a>`;
   };
-  const order = ['home', 'pieces', 'lecture', 'quinze', 'impro', 'theorie'];
+  const order = ['home', 'pieces', 'technique', 'lecture', 'quinze', 'impro', 'theorie'];
   sidebar.innerHTML = `<div class="nav-section">${order.map(link).join('')}</div><div class="nav-section">${link('reglages')}</div>`;
-  // barre du bas (téléphone, tablette en hauteur) : les six pages ; les réglages sont dans le menu (en haut à gauche)
+  // barre du bas (téléphone, tablette en hauteur) : les sept pages ; les réglages sont dans le menu (en haut à gauche)
   const tabbar = $('#tabbar');
   if (tabbar) tabbar.innerHTML = order.map(k => `<a class="tab${cur === k ? ' on' : ''}" href="${HUBS[k].href}"${cur === k ? ' aria-current="page"' : ''}>${ico(HUBS[k].icon)}<span>${HUBS[k].tab}</span></a>`).join('');
 }
@@ -243,6 +247,7 @@ const NEWS = {
   '11.0': '<b>Une appli plus légère.</b> Quatre entrées : Lecture à vue, Tes 15 minutes, Improvisation, Théorie. Les leçons d’improvisation ont trois exercices au plus, la théorie tient en douze fiches, et l’accueil ne propose plus de séance. Le reste est retiré ; ta progression est gardée.',
   '11.1': '<b>Lecture à vue :</b> trois exercices de « Lire par formes » reviennent (chaînes, sauts, lire en avance), chacun avec « Ce qui compte », et une fiche courte « Conseils et méthode ». <b>Improvisation :</b> les mots des leçons sont expliqués, et une consigne « Avant de commencer » remplace les échauffements retirés.',
   '11.2': '<b>Tes pièces reviennent</b>, comme avec un prof : pour chaque pièce, ce qui compte, puis les passages difficiles et comment les travailler pas à pas, avec des repères et des doigtés sur la partition. Le Nocturne op. 55 a sa partition complète, annotée.',
+  '11.3': '<b>La technique revient</b>, en 13 fiches courtes : ce qui compte, le geste à écouter ou à voir, un ou deux exercices vérifiés au piano, et les passages de tes pièces où il sert. Depuis un passage difficile, « Technique » mène à la fiche utile.',
 };
 const vnum = v => String(v || '0').split('.').reduce((a, x, i) => a + (+x || 0) / Math.pow(100, i), 0);
 function pageHome() {
@@ -279,6 +284,7 @@ function pageHome() {
     return s;
   };
   tile('pieces', 'Ce qui compte, les passages difficiles, la méthode pas à pas');
+  const sTe = tile('technique', '13 fiches courtes : le geste, l’exercice, la vérification au piano');
   const lv = String(store.get('sight.level') || '');
   tile('lecture', `De vrais extraits, et le coup d’œil${lv ? ` · extraits ${{ '1rh': 'niveau 1, main droite', '1lh': 'niveau 1, main gauche' }[lv] || 'niveau ' + lv}` : ''}`);
   const sQ = tile('quinze', 'Rythme à deux mains, accords, improvisation à deux mains');
@@ -291,6 +297,10 @@ function pageHome() {
     sI.textContent = cur ? `En cours : ${cur.title}${sum && sum.total === cur.steps.length ? ` (${sum.mastered}/${sum.total})` : ''}` : 'Toutes les leçons sont faites : joue librement';
   }).catch(() => {});
   import('./tool-fiches.js').then(m => { sT.textContent = m.fichesLine(); }).catch(() => {});
+  import('./content-tech-index.js').then(({ TECH_INDEX }) => {
+    const done = TECH_INDEX.filter(f => store.isDone(f.id)).length;
+    if (done) sTe.textContent = `${done} fiche${done > 1 ? 's' : ''} sur ${TECH_INDEX.length} faite${done > 1 ? 's' : ''} · le geste, l’exercice, la vérification au piano`;
+  }).catch(() => {});
   if (midi.status !== 'ready') {
     page.insertAdjacentHTML('beforeend', `<details class="more mt-3 midi-help"><summary>Brancher le piano</summary><div class="more-body">
       <ol><li>Relie le piano à la tablette. <b>Kawai ES110</b> : en Bluetooth MIDI (connecte d’abord le piano avec l’appli gratuite « MIDI BLE Connect »), ou avec une interface USB-MIDI branchée sur la prise ronde <b>MIDI OUT</b>.</li>
@@ -340,6 +350,37 @@ async function pagePiece(id, sub = null) {
   page.append(host);
   main.append(page);
   return m.mountPiece(host, id, sub);
+}
+
+/* ================================================================== */
+/* Technique en fiches courtes (V11.3)                                 */
+/* ================================================================== */
+async function pageTechnique() {
+  const tok = navToken;
+  const m = await import('./tool-technique.js');
+  if (!stillHere(tok)) return null;
+  const page = h('div', { class: 'page' });
+  page.innerHTML = crumbs([{ label: 'Accueil', href: '#/' }, { label: 'Technique' }]) +
+    hubHead('technique', 'Un geste par fiche : ce qui compte, une écoute, un ou deux exercices vérifiés au piano.');
+  const host = h('div');
+  page.append(host);
+  main.append(page);
+  return m.mountTechList(host);
+}
+
+async function pageTechFiche(id) {
+  const tok = navToken;
+  const m = await import('./tool-technique.js');
+  if (!stillHere(tok)) return null;
+  const f = m.ficheById(id);
+  if (!f) { location.replace('#/technique'); return null; }
+  const page = h('div', { class: 'page' });
+  page.innerHTML = crumbs([{ label: 'Accueil', href: '#/' }, { label: 'Technique', href: '#/technique' }, { label: m.GROUPS.find(g => g[0] === f.level)[1] }]) +
+    `<div class="page-head"><h1>${esc(f.title)}</h1><p class="lead">${esc(f.summary)}</p></div>`;
+  const host = h('div', { class: 'tech-page' });
+  page.append(host);
+  main.append(page);
+  return m.mountTechFiche(host, id);
 }
 
 /* ================================================================== */

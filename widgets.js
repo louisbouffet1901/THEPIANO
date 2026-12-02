@@ -361,6 +361,8 @@ defineWidget('ecoute', (el, cfg) => {
 const withAbc = p => Promise.all([p, ensureAbcjs()]).then(([m]) => m);
 defineWidget('score', (el, cfg) => mountLazy(el, () => withAbc(import('./score-widget.js')).then(m => e => m.mountScore(e, cfg)), 'Chargement de la partition…'));
 defineWidget('quiz', (el, cfg) => mountLazy(el, () => withAbc(import('./tool-ear.js')).then(m => e => m.mountQuiz(e, cfg))));
+// V11.3 : l'analyseur revient pour les exercices des fiches de technique (vérification au piano)
+defineWidget('analyzer', (el, cfg) => mountLazy(el, () => import('./tool-analyzer.js').then(m => e => m.mountAnalyzer(e, cfg))));
 defineWidget('sight', (el, cfg) => mountLazy(el, () => withAbc(import('./tool-sight.js')).then(m => e => m.mountSight(e, cfg))));
 defineWidget('improv', (el, cfg) => mountLazy(el, () => import('./tool-improv.js').then(m => e => m.mountImprov(e, cfg))));
 defineWidget('paliers', (el, cfg) => mountLazy(el, () => import('./tool-paliers.js').then(m => e => m.mountPaliers(e, cfg))));
