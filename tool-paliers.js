@@ -133,6 +133,8 @@ export function mountPaliers(el, cfg) {
     const stat = h('span', { class: 'es-stat small' });
     const btn = h('button', { type: 'button', class: 'es-head', 'aria-expanded': 'false' }, num, h('span', { class: 'es-title' }, s.title), stat);
     const body = h('div', { class: 'es-body', hidden: true });
+    // V11.1 : ce qu'il faut avoir fait juste avant, quand l'exercice d'échauffement a été retiré de la leçon
+    if (s.before) body.append(h('p', { class: 'small pal-before', html: `<b>Avant de commencer.</b> ${s.before}` }));
     body.append(h('p', { class: 'pal-what', html: s.what }));
     // V11 : le « pourquoi » se replie (moins à lire avant de jouer)
     if (s.why) body.append(h('details', { class: 'more es-why-d' }, h('summary', {}, 'Pourquoi ?'), h('div', { class: 'more-body small', html: s.why })));

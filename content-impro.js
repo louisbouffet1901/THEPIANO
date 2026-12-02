@@ -361,7 +361,6 @@ export default [
     "title": "Relier par des notes de passage",
     "preset": "n1-am-squelette",
     "mode": "squelette",
-    "gold": "memo",
     "loops": 1,
     "what": "Pose la note en or au premier temps, puis va vers la suivante <b>par la gamme</b>, en noires (mi – ré – do…).",
     "why": "La note de passage est l’ornement le plus naturel : elle remplit le trajet entre deux appuis.",
@@ -375,7 +374,8 @@ export default [
       "f": "passage",
       "min": 3
      }
-    ]
+    ],
+    "before": "joue une fois les notes en or seules, une par mesure, en les tenant (mi, fa, si, do, puis do, ré, si, la). Pendant que tu en tiens une, regarde la suivante, en or pâle sur le clavier."
    },
    {
     "id": "broderie",
@@ -585,7 +585,6 @@ export default [
     "title": "Variation 2 : orner",
     "preset": "ah-vous",
     "mode": "squelette",
-    "gold": "memo",
     "loops": 1,
     "bpm": 66,
     "what": "Garde les notes d’appui de l’air et remplis l’espace en croches : des broderies (do – ré – do), des notes de passage (sol – fa – mi), comme la première variation de Mozart, en plus lent.",
@@ -660,7 +659,6 @@ export default [
     "title": "Habiller : un passage et un soupir",
     "preset": "romance-mi",
     "mode": "squelette",
-    "gold": "memo",
     "loops": 1,
     "what": "Sur le même squelette, ajoute au moins une note de passage et un soupir (une appoggiature qui retombe d’un degré).",
     "why": "Les outils des leçons précédentes, dans un style : c’est ainsi qu’un vocabulaire devient une langue.",
@@ -679,7 +677,8 @@ export default [
       "f": "appoggiature",
       "min": 1
      }
-    ]
+    ],
+    "before": "joue une fois les notes en or seules, une par mesure, en valeurs longues : c’est le squelette que tu vas habiller."
    },
    {
     "id": "huit",
@@ -1449,7 +1448,6 @@ export default [
     "title": "Une broderie, simple ou chromatique",
     "preset": "n2-orner",
     "mode": "squelette",
-    "gold": "memo",
     "loops": 2,
     "what": "Autour des notes en or, des broderies : la note, sa voisine (un demi-ton dessous, comme Chopin), la note.",
     "why": "L’ornement le plus simple : la note vit sans être quittée.",
@@ -1463,7 +1461,8 @@ export default [
       "f": "broderie",
       "min": 2
      }
-    ]
+    ],
+    "before": "joue deux fois les notes d’appui seules (do, fa, do, la♭), en valeurs longues : ce sont elles que tu vas orner."
    },
    {
     "id": "appoggiature",
@@ -1705,7 +1704,8 @@ export default [
       "k": "nonstop",
       "bars": 7
      }
-    ]
+    ],
+    "before": "nouvelle grille : la basse descend (ré – do – si♭ – la). Écoute-la une fois et chante une mélodie lente qui monte vers la mesure 6, puis retombe."
    }
   ]
  },

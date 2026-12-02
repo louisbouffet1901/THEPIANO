@@ -233,17 +233,25 @@ function tabs(key, list, onPick) {
 /* ================================================================== */
 /* Accueil                                                             */
 /* ================================================================== */
-const NEWS = '<p class="mb-0"><b>Une appli plus légère.</b> Quatre entrées : Lecture à vue, Tes 15 minutes, Improvisation, Théorie. Les leçons d’improvisation ont trois exercices au plus, la théorie tient en douze fiches, et l’accueil ne propose plus de séance. Le reste (pièces, technique, oreille, séance…) est retiré ; ta progression est gardée, et la version précédente peut revenir à tout moment.</p>';
+/** Nouveautés, par version ; l'accueil montre celles que tu n'as pas encore vues (trois au plus). */
+const NEWS = {
+  '11.0': '<b>Une appli plus légère.</b> Quatre entrées : Lecture à vue, Tes 15 minutes, Improvisation, Théorie. Les leçons d’improvisation ont trois exercices au plus, la théorie tient en douze fiches, et l’accueil ne propose plus de séance. Le reste est retiré ; ta progression est gardée.',
+  '11.1': '<b>Lecture à vue :</b> trois exercices de « Lire par formes » reviennent (chaînes, sauts, lire en avance), chacun avec « Ce qui compte », et une fiche courte « Conseils et méthode ». <b>Improvisation :</b> les mots des leçons sont expliqués, et une consigne « Avant de commencer » remplace les échauffements retirés.',
+};
+const vnum = v => String(v || '0').split('.').reduce((a, x, i) => a + (+x || 0) / Math.pow(100, i), 0);
 function pageHome() {
   const page = h('div', { class: 'page' });
   const day = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   page.innerHTML = `<div class="page-head home-head"><p class="home-date">${esc(day.charAt(0).toUpperCase() + day.slice(1))}</p><h1>Bonjour Louis</h1><p class="lead">Que veux-tu travailler ?</p></div>`;
   main.append(page);
   const offs = [];
-  // nouveautés de la version 11, une fois
-  if (store.get('seenVersion') !== version.app && version.app.startsWith('11')) {
+  // nouveautés des versions pas encore vues, une fois
+  const seen = vnum(store.get('seenVersion'));
+  const fresh = Object.keys(NEWS).filter(v => vnum(v) > seen && vnum(v) <= vnum(version.app)).slice(-3);
+  if (fresh.length) {
     const ok = h('button', { class: 'btn sm', type: 'button' }, 'Compris');
-    const box = h('div', { class: 'callout tip news' }, h('div', { class: 'c-title', html: `${ICONS.bulb}Nouveau dans la version ${esc(version.app)}` }), h('div', { html: NEWS }), ok);
+    const box = h('div', { class: 'callout tip news' }, h('div', { class: 'c-title', html: `${ICONS.bulb}${fresh.length > 1 ? 'Nouveautés' : `Nouveau dans la version ${esc(fresh[0])}`}` }),
+      h('div', { html: fresh.map(v => `<p class="mb-1">${fresh.length > 1 ? `<b>${esc(v)}.</b> ` : ''}${NEWS[v]}</p>`).join('') }), ok);
     ok.addEventListener('click', () => { store.set('seenVersion', version.app); box.remove(); });
     page.append(box);
   }
@@ -286,67 +294,126 @@ function pageHome() {
 }
 
 /* ================================================================== */
-/* Lecture à vue : les extraits, le coup d'œil                         */
+/* Lecture à vue : les extraits, le coup d'œil, les exercices de « Lire par formes » (V11.1) */
 /* ================================================================== */
 const GLANCE = [
   { id: 'intervals', label: 'Intervalles' },
   { id: 'chords', label: 'Accords' },
   { id: 'deuxmains', label: 'À deux mains' },
 ];
+const CHAIN_LEVELS = [
+  { id: 3, label: 'Dans une position' },
+  { id: 4, label: 'En mouvement' },
+];
+const LECT_TABS = [
+  { id: 'extrait', label: 'Un extrait', sub: 'lire en rythme' },
+  { id: 'coup', label: 'Coup d’œil', sub: '1 minute' },
+  { id: 'chaines', label: 'Chaînes', sub: '2 minutes' },
+  { id: 'sauts', label: 'Sauts', sub: '2 minutes' },
+  { id: 'avance', label: 'Lire en avance', sub: '1 minute' },
+];
+/** Ce qui compte, exercice par exercice : trois lignes, d'après les techniques de « Lire par formes » (V10). */
+const LECT_KEY = {
+  extrait: ['<b>Ne t’arrête jamais</b> : la pulsation d’abord, quitte à lâcher des notes.', '<b>Lis en formes</b> (gamme, arpège, accord), pas note à note.', '<b>Les yeux sur la partition</b> ; regarde devant pendant les notes longues et les silences.'],
+  coup: ['<b>Lis la forme, pas les noms</b> : tierce, quinte et septième ont leurs deux notes sur des lignes, ou toutes deux dans des interlignes.', '<b>Un accord</b> : trois notes empilées, c’est l’état fondamental ; un trou dans la pile, c’est un renversement, et la fondamentale est juste au-dessus du trou.', '<b>La main prend la forme d’un coup</b>, sans chercher note à note.'],
+  chaines: ['<b>Seul le premier nom compte</b> : ensuite, lis le chemin (monte ou descend, et de combien).', '<b>Vérifie le nom aux ancrages seulement</b> : début de mesure, arrivée d’un saut.', '<b>Dans une position</b>, chaque note est déjà sous un doigt : une seconde, le doigt voisin ; une tierce, on en saute un.'],
+  sauts: ['<b>Mesure l’écart</b> : l’octave, c’est la main ouverte ; la dixième, une octave et une tierce.', '<b>Pars tôt</b> : la main se déplace pendant la note d’avant et vise la note d’arrivée.', '<b>Vise au toucher</b> (les groupes de touches noires) et ne regarde pas pour vérifier : l’oreille sait.'],
+  avance: ['<b>Photographie en formes</b> : « gamme jusqu’à sol, arpège de do ». Deux mots retiennent huit notes.', '<b>Ton empan</b>, c’est la longueur que tu retiens une fois sur deux : il grandit quand tu lis en formes.', '<b>En jouant</b>, lis la suite pendant les notes longues et les silences ; en fin de ligne, les yeux partent avant les mains.'],
+};
+const LECT_METHOD = `<p><b>Avant (30 secondes).</b> La tonalité : l’armure, la première et la dernière basse. La mesure et la plus petite valeur. Repère les formes (gammes, arpèges, accords, sauts) et ce qui se répète. Choisis un tempo où tu ne t’arrêteras pas.</p>
+<p><b>Pendant.</b> Ne t’arrête jamais, ne reviens pas en arrière : une fausse note est passée, la suivante compte. Lis en formes et en avance. Les yeux restent sur la partition ; un coup d’œil au clavier seulement avant un déplacement.</p>
+<p><b>Après.</b> Rejoue une fois en visant l’endroit qui t’a arrêté, puis passe à un autre extrait : lire beaucoup de musique facile fait plus progresser que relire la même.</p>
+<p><b>Les exercices</b> travaillent chacun une partie de ce geste : le coup d’œil (reconnaître une forme), les chaînes (suivre un chemin), les sauts (déplacer la main sans regarder), lire en avance (retenir une mesure d’un regard).</p>`;
+function keyBox(id) {
+  const k = LECT_KEY[id];
+  return k ? h('div', { class: 'card lect-key' }, h('div', { class: 'eyebrow' }, 'Ce qui compte'), h('ul', {}, ...k.map(x => h('li', { html: x })))) : null;
+}
+/** Un choix en boutons (comme le coup d'œil), retenu dans le store. */
+function segPick(key, list, def, onPick) {
+  const seg = h('div', { class: 'seg gl-what', role: 'group' });
+  const cur = list.some(o => String(o.id) === String(store.get(key))) ? store.get(key) : def;
+  const paint = v => seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === String(v)));
+  for (const o of list) {
+    const b = h('button', { type: 'button', 'data-v': String(o.id) }, o.label);
+    b.addEventListener('click', () => { store.set(key, o.id); paint(o.id); onPick(o.id); });
+    seg.append(b);
+  }
+  paint(cur);
+  return { el: h('div', { class: 'gl-pick' }, seg), cur };
+}
 function pageLecture() {
   const page = h('div', { class: 'page' });
   page.innerHTML = crumbs([{ label: 'Accueil', href: '#/' }, { label: 'Lecture à vue' }]) +
-    hubHead('lecture', 'De vrais extraits du répertoire, à lire en rythme ; et une minute de coup d’œil sur les intervalles et les accords.');
+    hubHead('lecture', 'De vrais extraits à lire en rythme, et quatre exercices courts : le coup d’œil, les chaînes, les sauts, lire en avance.');
+  page.append(h('details', { class: 'card more lect-method' }, h('summary', {}, 'Conseils et méthode'), h('div', { class: 'more-body', html: LECT_METHOD })));
   const host = h('div', { class: 'w lect-host' });
   let un = null, gen = 0;
+  const swap = fn => { try { un?.(); } catch (e) { /* */ } un = fn; };
   const mount = async which => {
     const my = ++gen;
-    try { un?.(); } catch (e) { /* */ }
-    un = null;
+    swap(null);
     host.replaceChildren(h('p', { class: 'w-loading' }, 'Chargement…'));
     try {
+      const need = which === 'extrait' ? import('./tool-sight.js') : which === 'coup' ? import('./tool-glance.js') : which === 'avance' ? import('./tool-photo.js') : import('./tool-chain.js');
+      const [m] = await Promise.all([need, ensureAbcjs()]);
+      if (my !== gen) return;
+      host.replaceChildren();
+      const key = keyBox(which);
+      if (key) host.append(key);
+      const inner = h('div');
       if (which === 'extrait') {
-        const [m] = await Promise.all([import('./tool-sight.js'), ensureAbcjs()]);
-        if (my !== gen) return;
-        host.replaceChildren();
-        un = m.mountSight(host, { title: 'Un extrait nouveau', featurePick: true });
-      } else {
-        const [m] = await Promise.all([import('./tool-glance.js'), ensureAbcjs()]);
-        if (my !== gen) return;
-        host.replaceChildren();
-        const what = GLANCE.some(g => g.id === store.get('ui.glanceWhat')) ? store.get('ui.glanceWhat') : 'chords';
-        const seg = h('div', { class: 'seg gl-what', role: 'group', 'aria-label': 'Ce que tu lis' });
-        const inner = h('div');
+        host.append(inner);
+        swap(m.mountSight(inner, { title: 'Un extrait nouveau', featurePick: true }));
+      } else if (which === 'coup' || which === 'chaines') {
         let un2 = null;
-        const put = w => {
-          seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.w === w));
+        const put = v => {
           try { un2?.(); } catch (e) { /* */ }
           inner.replaceChildren();
-          un2 = m.mountGlance(inner, { what: w, noPath: true });
+          un2 = which === 'coup' ? m.mountGlance(inner, { what: v, noPath: true }) : m.mountTempoDrill(inner, { level: +v, noPath: true });
           frenchSpacing(inner);
         };
-        for (const g of GLANCE) {
-          const b = h('button', { type: 'button', 'data-w': g.id }, g.label);
-          b.addEventListener('click', () => { store.set('ui.glanceWhat', g.id); put(g.id); });
-          seg.append(b);
-        }
-        host.append(h('div', { class: 'gl-pick' }, seg), inner);
-        put(what);
-        un = () => { try { un2?.(); } catch (e) { /* */ } };
+        const pick = which === 'coup' ? segPick('ui.glanceWhat', GLANCE, 'chords', put) : segPick('ui.chainLevel', CHAIN_LEVELS, 3, put);
+        host.append(pick.el, inner);
+        put(pick.cur);
+        swap(() => { try { un2?.(); } catch (e) { /* */ } });
+      } else if (which === 'sauts') {
+        host.append(inner);
+        swap(m.mountTempoDrill(inner, { level: 5, noPath: true }));
+      } else {
+        host.append(inner);
+        swap(m.mountPhoto(inner, { noPath: true, title: 'Lire en avance' }));
       }
       frenchSpacing(host);
     } catch (e) { if (my === gen) showError(e); }
   };
-  const t = tabs('ui.lectTab', [{ id: 'extrait', label: 'Un extrait', sub: 'lire en rythme' }, { id: 'coup', label: 'Coup d’œil', sub: '1 minute' }], mount);
+  const t = tabs('ui.lectTab', LECT_TABS, mount);
   page.append(t.bar, host);
   main.append(page);
   mount(t.current());
-  return () => { gen++; try { un?.(); } catch (e) { /* */ } };
+  return () => { gen++; swap(null); };
 }
 
 /* ================================================================== */
 /* Improvisation : les leçons, l'accompagnateur libre                  */
 /* ================================================================== */
+/** V11.1 : les mots des leçons, expliqués une fois (la version courte des leçons ne les définit plus). */
+const IMPRO_WORDS = [
+  { t: 'Squelette', d: 'la ligne des notes importantes, une par mesure ou par accord, que tu habilles ensuite.', re: /squelette/i },
+  { t: 'Notes en or', d: 'les notes du squelette : écrites sous chaque accord de la grille, allumées en or sur le clavier (la suivante en or pâle).', re: /\ben or\b/i },
+  { t: 'Soprano', d: 'la voix la plus aiguë, celle qu’on entend comme la mélodie.', re: /soprano/i },
+  { t: 'Note de passage', d: 'relie deux notes de l’accord par la gamme (mi – ré – do).', re: /de passage|un passage/i },
+  { t: 'Broderie', d: 'on quitte une note pour sa voisine et on y revient (do – si – do) ; chromatique quand la voisine est à un demi-ton.', re: /broderie/i },
+  { t: 'Appoggiature, soupir', d: 'une note étrangère à l’accord, sur le temps, qui retombe d’un degré sur une note de l’accord. Le « soupir » de la romance en est une.', re: /appoggiature|soupir/i },
+  { t: 'Retard', d: 'une note de l’accord précédent, tenue pendant le changement d’accord, qui descend ensuite d’un degré.', re: /\bretards?\b/i },
+  { t: 'Fioriture', d: 'une guirlande de notes rapides autour d’une note longue, comme chez Chopin.', re: /fioriture/i },
+  { t: 'Ostinato', d: 'un petit motif répété sans changer, souvent à la main gauche.', re: /ostinato/i },
+  { t: 'Formules de main gauche', d: 'basse et accord (la basse aux temps 1 et 3), valse (basse, accord, accord), arpège (l’accord égrené), Alberti (bas, haut, milieu, haut).', re: /basse et accord|valse|arpège|alberti|vague/i },
+  { t: 'Marche (Monte, Fonte)', d: 'un modèle répété un degré plus haut (Monte) ou plus bas (Fonte).', re: /\bMonte\b|\bFonte\b|\bmarche\b|reprises/ },
+  { t: 'Schémas (Romanesca, Prinner, Do-Ré-Mi)', d: 'des enchaînements de basse et de soprano que les compositeurs du XVIIIe siècle savaient par cœur : la Romanesca ouvre, le Prinner répond.', re: /Romanesca|Prinner|Do-Ré-Mi|Meyer|Quiescenza/ },
+  { t: 'Règle de l’octave', d: 'un accord type pour chaque degré de la gamme à la basse : avec elle, on harmonise n’importe quelle basse.', re: /règle de l’octave/i },
+  { t: 'Période', d: 'une phrase qui pose une question (elle finit en suspens), puis une phrase qui répond (elle conclut sur la tonique).', re: /période/i },
+];
+const wordsList = list => `<dl class="impro-words">${list.map(w => `<dt>${esc(w.t)}</dt><dd>${esc(w.d)}</dd>`).join('')}</dl>`;
 const improStatus = l => {
   if (store.isDone(l.id)) return { done: true, text: 'faite' };
   const sum = (store.get('improv.lessons') || {})[l.id];
@@ -368,6 +435,7 @@ async function pageImpro() {
       h('p', { class: 'small' }, st.text ? `${st.text} exercices validés.` : cur.summary),
       h('a', { class: 'btn primary sm', href: `#/impro/${cur.id}` }, st.text ? 'Continuer' : 'Commencer')));
   }
+  page.append(h('details', { class: 'card more impro-lex mt-2' }, h('summary', {}, 'Les mots de l’improvisation'), h('div', { class: 'more-body', html: wordsList(IMPRO_WORDS) })));
   for (const lv of ['n1', 'n2']) {
     const ls = IMPRO_LESSONS.filter(l => l.level === lv);
     page.append(h('div', { class: 'section-title mt-3' }, h('h2', {}, `Niveau ${lv.slice(1)}`)));
@@ -407,6 +475,9 @@ async function pageImproLesson(id) {
   page.innerHTML = crumbs([{ label: 'Accueil', href: '#/' }, { label: 'Improvisation', href: '#/impro' }, { label: `Niveau ${l.level.slice(1)} · leçon ${k}` }]) +
     `<div class="page-head"><h1>${esc(l.title)}</h1>${l.summary ? `<p class="lead">${esc(l.summary)}</p>` : ''}</div>`;
   if (l.essentials.length) page.append(h('div', { class: 'card essentials', html: `<div class="ess-col"><div class="ess-title">${ICONS.star}L’essentiel</div><ul>${l.essentials.map(x => `<li>${x}</li>`).join('')}</ul></div>` }));
+  const txt = [l.title, l.summary, ...l.essentials, ...l.steps.flatMap(st => [st.title, st.what, st.before, st.tip])].join(' ').replace(/<[^>]+>/g, ' ');
+  const used = IMPRO_WORDS.filter(w => w.re.test(txt));
+  if (used.length) page.append(h('details', { class: 'more impro-lex mt-1' }, h('summary', {}, `Les mots de cette leçon (${used.length})`), h('div', { class: 'more-body', html: wordsList(used) })));
   const body = h('div', { class: 'prose mt-2' });
   page.append(body);
   const { W, cfgs } = makeW();
