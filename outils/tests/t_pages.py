@@ -1,6 +1,6 @@
 """V12 : les pages s'ouvrent sans erreur (deux largeurs), le parcours d'improvisation est complet.
 Usage : PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers python3 outils/tests/t_pages.py [url de base]"""
-import sys, json
+import sys, json, os
 from playwright.sync_api import sync_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8765/'
@@ -13,7 +13,8 @@ def fail(*a):
     print('✗', *a)
 
 with sync_playwright() as p:
-    b = p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'])
+    # en ligne : PW_PROXY=http://127.0.0.1:<port du proxy> (voir ~/.ccr/README.md)
+    b = p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'], **({'proxy': {'server': os.environ['PW_PROXY']}} if os.environ.get('PW_PROXY') else {}))
     for w, hgt in [(1152, 900), (390, 844)]:
         ctx = b.new_context(viewport={'width': w, 'height': hgt}, service_workers='block')
         pg = ctx.new_page()
