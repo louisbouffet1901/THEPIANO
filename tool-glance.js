@@ -3,6 +3,9 @@
 // il raccourcit quand on réussit et s'allonge après une erreur, pour se stabiliser là où l'on réussit environ 85 %
 // des formes. Ce temps est « ton coup d'œil ». Après une erreur, la forme revient avec la bonne réponse et le conseil
 // de technique qui correspond à l'erreur (septième jouée comme une octave, renversement lu comme un état fondamental…).
+// V12.1 : la difficulté (niveaux 1 à 4, clé ou main) et le temps d'affichage se règlent (« Auto » garde l'escalier) ;
+// après une erreur, la minute s'arrête : ce que tu as joué est écrit sous la forme (juste en vert, faux en rouge) et
+// montré sur un clavier ; on continue en rejouant la forme juste, ou d'un toucher.
 // Recherche : lecture contrôlée (Mishra 2014) ; reconnaissance brève des accords (Waters, Townsend et Underwood 1998) ;
 // octaves vues comme des formes, septièmes jouées comme des octaves (Aiba et Sakaguchi 2018).
 import { h, esc, fmtPct, clamp } from './util.js';
@@ -13,6 +16,7 @@ import { lineChart } from './charts.js';
 import { logActivity, logAway } from './activity.js';
 import { genInterval, genChord, itemAbc, midiOf, nameOf } from './tool-readdrill.js';
 import { confKey, recordRun, startExposure, saveExposure, EXP_START, answerMode, setAnswerMode, dailyMetrics, stageById, stageStatus, MIN_ITEMS, THR, catStats, saveCatStats } from './readpath.js';
+import { segSetting, secTxt, staffAbc, voiceBody, renderAbcInto, compareKeyboard, OK, BAD } from './lect-ui.js';
 
 const DURATION = 60; // secondes
 const dur = () => (typeof window !== 'undefined' && window.__glanceDuration) || DURATION; // réduite pour les tests
@@ -63,7 +67,7 @@ const INV_NAMES = ['état fondamental', '1er renversement', '2e renversement', '
 const LETTERS = ['do', 'ré', 'mi', 'fa', 'sol', 'la', 'si'];
 
 export function categories(what, conf) {
-  if (what === 'deuxmains') return ['spread', 'spread6', 'alberti', 'valse', 'arpege'].map(type => ({ type }));
+  if (what === 'deuxmains') return (conf.types || ['spread', 'spread6', 'alberti', 'valse', 'arpege']).map(type => ({ type }));
   if (what === 'intervals') {
     const sizes = conf.sizes === '2-8' ? [2, 3, 4, 5, 6, 7, 8] : [2, 3, 4, 5];
     const modes = conf.mode === 'both' ? [false, true] : [conf.mode === 'harm'];
@@ -144,7 +148,7 @@ export function genTwoHands(cat, rnd = Math.random) {
     if (bass < 16) bass += 7; // pas sous mi2
     const midis = [tMidi(bass, K), ...rh.map(d => tMidi(d, K))];
     const abc = `X:1\nL:1/4\nK:${K.abc}\n%%score {RH | LH}\nV:RH clef=treble\nV:LH clef=bass\n[V:RH] [${rh.map(tAbc).join('')}]4 |]\n[V:LH] ${tAbc(bass)}4 |]`;
-    return { kind: 'twohands', type: cat.type, judge: 'exact', flats: kk === 'F', midis: midis.slice().sort((a, b) => a - b), abc, root: { l: tLet(r) }, bassL,
+    return { kind: 'twohands', type: cat.type, judge: 'exact', flats: kk === 'F', keyAbc: K.abc, alt: K.alt, midis: midis.slice().sort((a, b) => a - b), abc, root: { l: tLet(r) }, bassL,
       text: `${chordName}${cat.type === 'spread6' ? ', la tierce à la basse' : ''}`, render: { staffwidth: 170, scale: 1.7 } };
   }
   // formules : main gauche, accord à l'octave 3 (do3 = 21)
@@ -168,7 +172,7 @@ export function genTwoHands(cat, rnd = Math.random) {
   const midis = notes.map(d => tMidi(d, K));
   const pcs = [...new Set(midis.map(m => ((m % 12) + 12) % 12))].sort((x, y) => x - y);
   const FN = { alberti: 'basse d’Alberti', valse: 'valse', arpege: 'arpège' };
-  return { kind: 'twohands', type: cat.type, judge: 'pcs', flats: kk === 'F', midis, pcs, abc, root: { l: tLet(r) }, seq: midis,
+  return { kind: 'twohands', type: cat.type, judge: 'pcs', flats: kk === 'F', keyAbc: K.abc, alt: K.alt, midis, pcs, abc, root: { l: tLet(r) }, seq: midis,
     text: `${FN[cat.type]} sur l’accord de ${chordName}`, render: { staffwidth: 260, scale: 1.5 } };
 }
 
@@ -298,13 +302,80 @@ const TITLES = { intervals: 'Coup d’œil · intervalles', chords: 'Coup d’œ
 const SUBS = { intervals: 'la forme s’affiche un instant, puis se cache : joue-la', chords: 'l’accord s’affiche un instant, puis se cache : pose-le d’un geste',
   deuxmains: 'un accord à deux portées ou une mesure de main gauche : joue l’accord' };
 
+/* V12.1 : la difficulté en niveaux (chacun ajoute une chose au précédent), et le temps d'affichage au choix. */
+export const GLANCE_LEVELS = {
+  intervals: [
+    { d: 'De la seconde à la quinte, l’une après l’autre.', conf: { sizes: '2-5', mode: 'mel', acc: false } },
+    { d: 'De la seconde à la quinte, l’une après l’autre ou ensemble.', conf: { sizes: '2-5', mode: 'both', acc: false } },
+    { d: 'Jusqu’à l’octave, l’une après l’autre ou ensemble.', conf: { sizes: '2-8', mode: 'both', acc: false } },
+    { d: 'Jusqu’à l’octave, avec des dièses et des bémols.', conf: { sizes: '2-8', mode: 'both', acc: true } },
+  ],
+  chords: [
+    { d: 'Accords majeurs, mineurs et diminués, à l’état fondamental.', conf: { inv: '0', sev: false, acc: false } },
+    { d: 'Les mêmes, avec leurs renversements.', conf: { inv: 'all', sev: false, acc: false } },
+    { d: 'Avec la septième de dominante et ses renversements.', conf: { inv: 'all', sev: true, acc: false } },
+    { d: 'Avec des dièses et des bémols.', conf: { inv: 'all', sev: true, acc: true } },
+  ],
+  deuxmains: [
+    { d: 'Accords à deux portées : la basse, puis la forme de la main droite.', conf: { types: ['spread'] } },
+    { d: 'Accords à deux portées, aussi avec la tierce à la basse.', conf: { types: ['spread', 'spread6'] } },
+    { d: 'Accords à deux portées et formules de main gauche (Alberti, valse, arpège) : de la formule, joue l’accord.', conf: { types: ['spread', 'spread6', 'alberti', 'valse', 'arpege'] } },
+  ],
+};
+export const SHOW_OPTS = [
+  { v: 'auto', l: 'Auto', t: 'Le temps s’adapte : plus court quand tu réussis, plus long après une erreur' },
+  { v: 500, l: '0,5 s' }, { v: 1000, l: '1 s' }, { v: 1500, l: '1,5 s' }, { v: 2000, l: '2 s' }, { v: 3000, l: '3 s' },
+  { v: 'free', l: 'Libre', t: 'La forme reste affichée jusqu’à ta réponse' },
+];
+/** La configuration d'après les réglages : le niveau (1 à 4), et la clé (intervalles) ou la main (accords). */
+export function confFor(what, level, clef = 'both') {
+  const Ls = GLANCE_LEVELS[what];
+  const L = Ls[Math.max(0, Math.min(Ls.length - 1, (level || Ls.length) - 1))].conf;
+  if (what === 'intervals') return { clef, ...L };
+  if (what === 'chords') return { hand: clef, ...L };
+  return { ...L };
+}
+/** Une forme jouée est-elle juste ? (toutes ses notes, à la bonne octave ; les formules : l'accord, dans n'importe quelle position) */
+export function matches(it, notes) {
+  const P = [...new Set(notes)].sort((a, b) => a - b);
+  const pcsOf = a => [...new Set(a.map(x => ((x % 12) + 12) % 12))].sort((x, y) => x - y).join(',');
+  return it.judge === 'pcs' ? pcsOf(notes) === it.pcs.join(',') : P.length === it.midis.length && P.every((m, i) => m === it.midis[i]);
+}
 /**
- * opts : { what: 'intervals' | 'chords', conf, stage (id de l'étape), bare, title, record (false : le résultat n'est
- * pas enregistré, le bilan s'en charge), fixedStart (départ à 1,5 s : le bilan), onFinish(res, { validated }) }
+ * V12.1 : ce que tu as joué, écrit sous la forme attendue (notes justes en vert, fausses en rouge). Renvoie { abc,
+ * colors, colorsLow } pour renderAbcInto (lect-ui.js), ou null.
+ */
+export function playedView(it, played) {
+  if (!played.length) return null;
+  const flats = !!(it.flats || (it.notes || []).some(n => n.a === -1));
+  const E = new Set(it.midis), Epc = new Set(it.midis.map(m => ((m % 12) + 12) % 12));
+  const col = m => ((it.judge === 'pcs' ? Epc.has(((m % 12) + 12) % 12) : E.has(m)) ? OK : BAD);
+  const P = [...new Set(played)].sort((a, b) => a - b);
+  const key = { keyAbc: it.keyAbc || 'C', alt: it.alt || [0, 0, 0, 0, 0, 0, 0], flats, showMeter: false };
+  if (it.kind === 'twohands' && it.judge === 'exact') {
+    const rh = P.filter(m => m >= 60), lh = P.filter(m => m < 60);
+    const abc = `X:1\nM:none\nL:1/8\nK:${key.keyAbc}\n%%score {RH | LH}\nV:RH clef=treble\nV:LH clef=bass\n`
+      + `[V:RH] ${voiceBody([{ ms: rh, d: 4 }], { alt: key.alt, flats })}\n[V:LH] ${voiceBody([{ ms: lh, d: 4 }], { alt: key.alt, flats })}`;
+    return { abc, colors: rh.length ? [rh.map(col)] : [], colorsLow: lh.length ? [lh.map(col)] : [] };
+  }
+  const clef = it.clef || (P[0] < 60 ? 'bass' : 'treble');
+  if (it.kind === 'intervals' && !it.harm) {
+    // l'une après l'autre : dans l'ordre joué ; juste si c'est la note écrite à cette place
+    const seq = played.slice(0, 4);
+    const want = it.order.map(midiOf);
+    const durs = [[4], [2, 2], [2, 1, 1], [1, 1, 1, 1]][seq.length - 1];
+    return { abc: staffAbc(seq.map((m, i) => ({ ms: [m], d: durs[i] })), { clef, ...key }), colors: seq.map((m, i) => (m === want[i] ? OK : BAD)) };
+  }
+  return { abc: staffAbc([{ ms: P, d: 4 }], { clef, ...key }), colors: [P.map(col)] };
+}
+
+/**
+ * opts : { what: 'intervals' | 'chords' | 'deuxmains', conf (sinon : les réglages), stage (id de l'étape), bare, title,
+ * record (false : le résultat n'est pas enregistré, le bilan s'en charge), fixedStart (départ à 1,5 s : le bilan),
+ * onFinish(res, { validated }) }
  */
 export function mountGlance(el, opts = {}) {
   const what = ['chords', 'deuxmains'].includes(opts.what) ? opts.what : 'intervals';
-  const conf = opts.conf || (what === 'intervals' ? { clef: 'both', sizes: '2-8', mode: 'both', acc: false } : { hand: 'both', inv: 'all', sev: true, acc: false });
   const S = opts.stage ? stageById(opts.stage) : null;
   const frame = h('div', { class: 'w-frame notespeed glance' + (what === 'deuxmains' ? ' gl-two' : '') + (opts.bare ? ' ns-bare' : '') });
   const body = h('div', { class: 'w-body' });
@@ -312,18 +383,35 @@ export function mountGlance(el, opts = {}) {
   frame.append(body);
   el.append(frame);
 
+  /* ---------- les réglages (V12.1) : difficulté, clé ou main, temps d'affichage ---------- */
+  const SK = `ui.lect.glance.${what}`;
+  const setLevel = opts.conf ? null : segSetting({ label: 'Difficulté', key: `${SK}.level`, def: 3,
+    options: GLANCE_LEVELS[what].map((x, i) => ({ v: i + 1, l: String(i + 1), t: x.d })), onChange: () => renderIdle() });
+  const setClef = opts.conf || what === 'deuxmains' ? null : segSetting({ label: what === 'intervals' ? 'Clé' : 'Main', key: `${SK}.clef`, def: 'both',
+    options: what === 'intervals' ? [{ v: 'treble', l: 'Sol' }, { v: 'bass', l: 'Fa' }, { v: 'both', l: 'Les deux' }] : [{ v: 'rh', l: 'Droite' }, { v: 'lh', l: 'Gauche' }, { v: 'both', l: 'Les deux' }],
+    onChange: () => renderIdle() });
+  const setShow = segSetting({ label: 'Affichage', key: `${SK}.show`, def: 'auto', options: SHOW_OPTS, onChange: () => renderIdle() });
+  const confNow = () => opts.conf || confFor(what, setLevel.get(), setClef ? setClef.get() : 'both');
+  let conf = confNow();
+
   /* ---------- avant de commencer ---------- */
   const info = h('p', { class: 'small ns-info' });
   const modeBox = h('div', { class: 'gl-mode' });
   const startBtn = h('button', { class: 'btn primary', type: 'button' }, 'Commencer (1 minute)');
-  const idle = h('div', { class: 'ns-idle' }, info, modeBox, h('div', { class: 'btn-row' }, startBtn));
+  const settings = h('div', { class: 'lr-settings' }, ...[setLevel?.el, setClef?.el, setShow.el].filter(Boolean));
+  const idle = h('div', { class: 'ns-idle' }, settings, info, modeBox, h('div', { class: 'btn-row' }, startBtn));
   const input = () => (midi.status === 'ready' ? 'midi' : answerMode());
+  const showTxt = v => (v === 'auto' ? `Premier affichage : <b>${secTxt(opts.fixedStart ? EXP_START : startExposure(what))}</b> ; il raccourcit quand tu réussis, s’allonge après une erreur.`
+    : v === 'free' ? 'La forme reste affichée jusqu’à ta réponse : prends le temps de la lire en forme.'
+      : `Chaque forme reste affichée <b>${secTxt(v)}</b>.`);
   const renderIdle = () => {
-    const T = opts.fixedStart ? EXP_START : startExposure(what);
+    conf = confNow();
     const crit = S && S.crit && S.crit[0];
     const st = S ? stageStatus(S.id) : null;
-    info.innerHTML = `${what === 'intervals' ? 'De la seconde à l’octave, dans les deux clés, l’une après l’autre ou ensemble.' : what === 'chords' ? 'Accords de trois sons (état fondamental et renversements) et septième de dominante, à la main droite ou à la main gauche.' : 'Un accord à deux portées : joue-le tel qu’il est écrit, la basse et la main droite. Ou une mesure de main gauche (Alberti, valse, arpège) : joue son accord plaqué, dans la position que tu veux.'} `
-      + `Premier affichage : <b>${(T / 1000).toFixed(2).replace('.', ',')} s</b> ; il raccourcit quand tu réussis.`
+    const lv = setLevel ? GLANCE_LEVELS[what][setLevel.get() - 1].d : what === 'intervals' ? 'De la seconde à l’octave, l’une après l’autre ou ensemble.' : 'Accords de trois sons et septième de dominante.';
+    const where = what === 'intervals' ? { treble: ' En clé de sol.', bass: ' En clé de fa.', both: ' Dans les deux clés.' }[conf.clef] || ''
+      : what === 'chords' ? { rh: ' À la main droite (clé de sol).', lh: ' À la main gauche (clé de fa).', both: ' À une main ou à l’autre.' }[conf.hand] || '' : '';
+    info.innerHTML = `${esc(lv)}${where} ${showTxt(setShow.get())} Après une erreur, l’appli s’arrête et te montre ce que tu as joué.`
       + (crit && st && !st.done ? ` Critère de l’étape : ${esc(crit.text)} (${st.parts[0].have} jour${st.parts[0].have > 1 ? 's' : ''} sur ${st.parts[0].need}).` : '');
     modeBox.innerHTML = '';
     if (midi.status === 'ready') { modeBox.append(h('p', { class: 'small muted' }, 'Piano branché : joue chaque forme, toutes ses notes, à la bonne octave.')); return; }
@@ -346,13 +434,21 @@ export function mountGlance(el, opts = {}) {
   const cache = h('div', { class: 'gl-cache ready', 'aria-hidden': 'true' });
   const box = h('div', { class: 'ns-staff gl-box', 'aria-live': 'polite' }, staffHost, cache);
   const fb = h('div', { class: 'ns-fb' });
+  // V12.1 : l'erreur montrée (ce que tu as joué, le clavier) ; on continue en rejouant la forme juste, ou d'un toucher
+  const revPlayed = h('div', { class: 'lr-played' });
+  const revKbd = h('div');
+  const revNote = h('p', { class: 'small muted lr-note' });
+  const listenBtn = h('button', { class: 'btn sm', type: 'button' }, 'Écouter la forme');
+  const contBtn = h('button', { class: 'btn primary sm', type: 'button' }, 'Continuer');
+  const revBox = h('div', { class: 'lr-review', hidden: true }, revPlayed, revKbd, revNote, h('div', { class: 'btn-row lr-actions' }, listenBtn, contBtn));
   const inputHost = h('div', { class: 'ns-input' });
-  const stage = h('div', { class: 'ns-stage', hidden: true }, h('div', { class: 'ns-top' }, counter, h('div', { class: 'gl-topr' }, expo, stopBtn)), timeBar, box, fb, inputHost);
+  const stage = h('div', { class: 'ns-stage', hidden: true }, h('div', { class: 'ns-top' }, counter, h('div', { class: 'gl-topr' }, expo, stopBtn)), timeBar, box, fb, revBox, inputHost);
   const results = h('div', { class: 'ns-results', hidden: true });
   body.append(idle, stage, results);
 
   let running = false, cur = null, phase = 'idle', T = EXP_START, sPhase = 'fast', t0 = 0, raf = 0, timers = [], offMidi = null;
   let shownAt = 0, maskedAt = 0, attempt = null, attemptTimer = 0, deadline = 0, session = null, stats = {}, mode = 'buttons', curT = 0;
+  let show = 'auto', pauseAt = 0, rAttempt = null, rTimer = 0;
   const later = (fn, ms) => { const t = setTimeout(fn, ms); timers.push(t); return t; };
 
   const draw = it => {
@@ -370,6 +466,7 @@ export function mountGlance(el, opts = {}) {
     if (it.harm || it.kind === 'twohands') it.midis.forEach(m => { const v = audio.noteOn(m, 62, t); audio.noteOff(v, t + 0.9); });
     else it.order.map(midiOf).forEach((m, i) => { const v = audio.noteOn(m, 64, t + i * 0.38); audio.noteOff(v, t + i * 0.38 + 0.36); });
   };
+  const expoText = () => (show === 'auto' ? `affichage : ${Math.round(T)} ms` : show === 'free' ? 'affichage libre' : `affichage fixe : ${secTxt(T)}`);
   const next = () => {
     if (!running) return;
     let it = null;
@@ -378,13 +475,15 @@ export function mountGlance(el, opts = {}) {
     if (!it) { finish(false); return; }
     cur = it; curT = T; attempt = null; clearTimeout(attemptTimer); clearTimeout(deadline);
     fb.textContent = ''; fb.className = 'ns-fb';
+    revBox.hidden = true;
     draw(it);
     phase = 'ready';
     cache.className = 'gl-cache ready'; cache.hidden = false;
-    expo.textContent = `affichage : ${Math.round(T)} ms`;
+    expo.textContent = expoText();
     later(() => requestAnimationFrame(() => {
       if (!running || cur !== it) return;
-      cache.hidden = true; phase = 'show'; shownAt = performance.now();
+      cache.hidden = true; phase = 'show'; shownAt = performance.now(); maskedAt = 0;
+      if (show === 'free') return; // libre : la forme reste jusqu'à la réponse
       later(() => requestAnimationFrame(() => {
         if (!running || cur !== it || phase !== 'show') return;
         cache.className = 'gl-cache masked'; cache.hidden = false; phase = 'masked'; maskedAt = performance.now();
@@ -392,38 +491,94 @@ export function mountGlance(el, opts = {}) {
       }), Math.max(0, T - 8));
     }), READY_MS);
   };
-  /** Une réponse : juste ou fausse (avec la raison) ; l'escalier avance ; l'élément suivant arrive. */
-  const judge = (ok, why = null, played = []) => {
-    if (!running || !cur || phase === 'fb') return;
-    if (phase === 'show') { cache.className = 'gl-cache masked'; cache.hidden = false; maskedAt = performance.now(); }
+  /** Une réponse : juste (l'élément suivant arrive) ou fausse (l'erreur est montrée, la minute s'arrête). */
+  const judge = (ok, why = null, played = [], answered = null) => {
+    if (!running || !cur || phase === 'fb' || phase === 'review') return;
+    if (phase === 'show' && show !== 'free') { cache.className = 'gl-cache masked'; cache.hidden = false; maskedAt = performance.now(); }
     const it = cur;
     phase = 'fb';
     clearTimeout(attemptTimer); clearTimeout(deadline);
-    // le temps d'affichage retenu est celui de l'escalier (une réponse donnée avant le cache l'a raccourci de fait)
     const shown = Math.round((maskedAt || performance.now()) - shownAt);
     const rt = Math.round(performance.now() - shownAt);
     session.items.push({ key: it.key, ok, exp: Math.round(curT), shown, rt, why });
     const s = stats[it.key] || { n: 0, err: 0 };
     stats[it.key] = { n: s.n + 1, err: s.err + (ok ? 0 : 1) };
     if (!ok && why) session.why[why] = (session.why[why] || 0) + 1;
-    T = nextExposure(T, ok, sPhase);
-    if (!ok) sPhase = 'track';
+    // le temps d'affichage ne s'adapte qu'en « Auto » ; ailleurs, il reste celui que tu as choisi
+    if (show === 'auto') { T = nextExposure(T, ok, sPhase); if (!ok) sPhase = 'track'; }
     const nOk = session.items.filter(x => x.ok).length;
     counter.innerHTML = `<b>${nOk}</b> juste${nOk > 1 ? 's' : ''} · ${session.items.length - nOk} erreur${session.items.length - nOk > 1 ? 's' : ''}`;
     if (ok) {
       fb.textContent = '✓'; fb.className = 'ns-fb ok';
       if (mode !== 'midi') playShape(it);
       later(next, mode === 'midi' ? 380 : 650);
-    } else {
-      cache.hidden = true; // la forme revient, avec la réponse et le conseil
-      fb.className = 'ns-fb bad gl-why';
-      fb.innerHTML = `C’était <b>${esc(answerText(it))}</b>${played.length ? ` ; tu as joué ${esc(played.map(m => noteFr(m, it.flats || (it.notes || []).some(n => n.a === -1))).join(', '))}` : ''}.<br><span class="gl-hint">${esc(HINTS[why] || '')}</span>`;
-      playShape(it);
-      later(next, why === 'tard' ? 2200 : 3200);
+    } else review(it, why, played, answered);
+  };
+  /* ---------- V12.1 : montrer l'erreur ---------- */
+  const flatsOf = it => !!(it.flats || (it.notes || []).some(n => n.a === -1));
+  const btnText = (it, v) => (it.kind === 'intervals' ? `une ${IV_NAMES[v]}` : `la fondamentale ${LETTERS[v]}`);
+  const showPlayed = (it, played) => {
+    const pv = playedView(it, played);
+    revPlayed.innerHTML = '';
+    if (pv) {
+      revPlayed.append(h('div', { class: 'lr-cap small' }, played === cur?.lastTry ? 'Ton nouvel essai' : 'Tu as joué'));
+      const host = h('div', { class: 'lr-staff' });
+      revPlayed.append(host);
+      renderAbcInto(host, pv.abc, { staffwidth: it.kind === 'twohands' ? 150 : 120, scale: 1.45, colors: pv.colors, colorsLow: pv.colorsLow });
     }
+    revKbd.replaceChildren(compareKeyboard(it.midis, mode === 'buttons' ? [] : played, { flats: flatsOf(it), pcs: it.judge === 'pcs' }));
+  };
+  const review = (it, why, played, answered) => {
+    phase = 'review'; pauseAt = performance.now();
+    rAttempt = null; clearTimeout(rTimer);
+    cache.hidden = true; // la forme revient
+    const names = played.map(m => noteFr(m, flatsOf(it))).join(', ');
+    fb.className = 'ns-fb bad gl-why';
+    fb.innerHTML = `C’était <b>${esc(answerText(it))}</b>.`
+      + (answered != null ? ` Tu as répondu ${esc(btnText(it, answered))}.` : played.length ? ` Tu as joué ${esc(names)}.` : ' Pas de réponse à temps.')
+      + (HINTS[why] ? `<br><span class="gl-hint">${esc(HINTS[why])}</span>` : '');
+    showPlayed(it, played);
+    revNote.textContent = mode === 'buttons' ? 'La minute est en pause. Regarde la forme, puis continue.'
+      : 'La minute est en pause. Rejoue la forme juste pour continuer, ou touche « Continuer ».';
+    revBox.hidden = false;
+    playShape(it);
+  };
+  const resume = () => {
+    if (!running || phase !== 'review') return;
+    clearTimeout(rTimer); rAttempt = null;
+    t0 += performance.now() - pauseAt; // la pause ne compte pas dans la minute
+    revBox.hidden = true;
+    if (dur() - (performance.now() - t0) / 1000 <= 0) { finish(true); return; }
+    next();
+  };
+  const reviewNote = m => {
+    if (mode === 'buttons' || !cur) return;
+    if (!rAttempt) {
+      rAttempt = [];
+      const win = cur.kind === 'chords' || cur.kind === 'twohands' ? WINDOW.chord : cur.harm ? WINDOW.harm : WINDOW.mel;
+      rTimer = later(settleReview, win);
+    }
+    rAttempt.push(m);
+    if (cur.judge === 'pcs' ? new Set(rAttempt.map(x => ((x % 12) + 12) % 12)).size >= cur.pcs.length : new Set(rAttempt).size >= cur.midis.length) settleReview();
+  };
+  const settleReview = () => {
+    clearTimeout(rTimer);
+    const notes = rAttempt || [];
+    rAttempt = null;
+    if (!running || phase !== 'review' || !notes.length) return;
+    if (matches(cur, notes)) {
+      fb.className = 'ns-fb ok'; fb.textContent = '✓ C’est ça.';
+      phase = 'review-ok';
+      later(() => { phase = 'review'; resume(); }, 450);
+      return;
+    }
+    cur.lastTry = notes;
+    showPlayed(cur, notes);
   };
   const onNote = m => {
-    if (!running || !cur || mode === 'buttons' || (phase !== 'show' && phase !== 'masked')) return;
+    if (!running || !cur || mode === 'buttons') return;
+    if (phase === 'review') { reviewNote(m); return; }
+    if (phase !== 'show' && phase !== 'masked') return;
     if (!attempt) {
       attempt = { notes: [], t: performance.now() };
       const win = cur.kind === 'chords' || cur.kind === 'twohands' ? WINDOW.chord : cur.harm ? WINDOW.harm : WINDOW.mel;
@@ -433,16 +588,14 @@ export function mountGlance(el, opts = {}) {
     if (cur.judge === 'pcs' ? new Set(attempt.notes.map(x => ((x % 12) + 12) % 12)).size >= cur.pcs.length : new Set(attempt.notes).size >= cur.midis.length) settle();
   };
   const settle = () => {
-    if (!cur || !attempt || phase === 'fb') return;
-    const P = [...new Set(attempt.notes)].sort((a, b) => a - b);
-    const pcsOf = a => [...new Set(a.map(x => ((x % 12) + 12) % 12))].sort((x, y) => x - y).join(',');
-    const ok = cur.judge === 'pcs' ? pcsOf(attempt.notes) === cur.pcs.join(',') : P.length === cur.midis.length && P.every((m, i) => m === cur.midis[i]);
+    if (!cur || !attempt || phase === 'fb' || phase === 'review') return;
+    const ok = matches(cur, attempt.notes);
     judge(ok, ok ? null : diagnosePlayed(cur, attempt.notes, conf), attempt.notes);
   };
   const onButton = v => {
     if (!running || !cur || (phase !== 'show' && phase !== 'masked')) return;
     const ok = cur.kind === 'intervals' ? v === cur.size : v === cur.root.l;
-    judge(ok, ok ? null : diagnoseButton(cur, v));
+    judge(ok, ok ? null : diagnoseButton(cur, v), [], ok ? null : v);
   };
   const buildInput = () => {
     inputHost.innerHTML = '';
@@ -467,12 +620,14 @@ export function mountGlance(el, opts = {}) {
     if (running) return;
     try { await audio.ensure(); } catch (e) { /* le son n'est pas indispensable */ }
     mode = input();
-    T = opts.fixedStart ? EXP_START : startExposure(what);
+    conf = confNow();
+    show = setShow.get();
+    T = show === 'auto' ? (opts.fixedStart ? EXP_START : startExposure(what)) : show === 'free' ? 0 : show;
     sPhase = 'fast';
-    session = { items: [], why: {}, mode, T0: T };
+    session = { items: [], why: {}, mode, T0: T, show };
     stats = catStats(what);
     running = true;
-    idle.hidden = true; results.hidden = true; stage.hidden = false;
+    idle.hidden = true; results.hidden = true; stage.hidden = false; revBox.hidden = true;
     buildInput();
     counter.textContent = 'Prêt…';
     offMidi = midi.on('noteon', ev => onNote(ev.note));
@@ -488,11 +643,13 @@ export function mountGlance(el, opts = {}) {
       next();
       const frameFn = () => {
         if (!running) return;
-        const left = Math.max(0, dur() - (performance.now() - t0) / 1000);
+        // pendant qu'une erreur est montrée, la minute est en pause
+        const now = phase === 'review' || phase === 'review-ok' ? pauseAt : performance.now();
+        const left = Math.max(0, dur() - (now - t0) / 1000);
         timeBar.firstChild.style.width = `${left / dur() * 100}%`;
         timeBar.classList.toggle('low', left < 10);
         // la minute finit quand elle est écoulée et que la forme en cours a reçu sa réponse
-        if (left <= 0 && phase !== 'show' && phase !== 'masked' && phase !== 'ready') { finish(true); return; }
+        if (left <= 0 && phase === 'fb') { finish(true); return; }
         raf = requestAnimationFrame(frameFn);
       };
       raf = requestAnimationFrame(frameFn);
@@ -505,17 +662,19 @@ export function mountGlance(el, opts = {}) {
     timers.forEach(clearTimeout); timers = [];
     offMidi?.(); offMidi = null;
     cur = null; phase = 'idle';
+    revBox.hidden = true;
   };
   const finish = complete => {
-    const elapsed = Math.min(dur() + 6, (performance.now() - t0) / 1000);
+    const elapsed = Math.min(dur() + 6, ((phase === 'review' ? pauseAt : performance.now()) - t0) / 1000);
     stop();
     stage.hidden = true; idle.hidden = false;
     if (!session || elapsed < Math.min(20, dur()) || session.items.length < 4) { results.hidden = true; renderIdle(); return; }
     const items = session.items;
     const ok = items.filter(x => x.ok).length;
-    const thr = thresholdOf(items);
+    // « ton coup d'œil » ne se mesure qu'en « Auto » (l'escalier) ; un temps choisi n'en dit rien
+    const thr = session.show === 'auto' ? thresholdOf(items) : null;
     const res = {
-      kind: 'glance', what, key: confKey(conf), input: session.mode, n: items.length, ok, acc: ok / items.length, thr,
+      kind: 'glance', what, key: confKey(conf), input: session.mode, n: items.length, ok, acc: ok / items.length, thr, show: session.show,
       npm: Math.round(ok * 60 / Math.max(20, elapsed)), dur: Math.round(elapsed), why: session.why,
     };
     if (thr) saveExposure(what, thr);
@@ -528,16 +687,20 @@ export function mountGlance(el, opts = {}) {
   };
   const showResults = (res, validated, complete) => {
     results.innerHTML = '';
+    const auto = res.show === 'auto';
     results.append(h('h4', { class: 'an-sub' }, complete ? 'Résultat' : 'Résultat (minute interrompue)'), h('div', { class: 'an-grid' },
-      h('div', { class: 'stat' }, h('div', { class: 'l' }, 'Ton coup d’œil'), h('div', { class: 'v' }, res.thr ? `${res.thr} ms` : '—')),
+      auto ? h('div', { class: 'stat' }, h('div', { class: 'l' }, 'Ton coup d’œil'), h('div', { class: 'v' }, res.thr ? `${res.thr} ms` : '—'))
+        : h('div', { class: 'stat' }, h('div', { class: 'l' }, 'Affichage'), h('div', { class: 'v' }, res.show === 'free' ? 'libre' : secTxt(res.show))),
       h('div', { class: 'stat' }, h('div', { class: 'l' }, 'Justesse'), h('div', { class: 'v' }, fmtPct(res.acc))),
       h('div', { class: 'stat' }, h('div', { class: 'l' }, 'Justes par minute'), h('div', { class: 'v' }, String(res.npm)))));
     // V11 (opts.noPath) : plus de parcours, donc ni critère ni étape ; la zone visée reste sur la courbe
     const S2 = opts.noPath ? null : S || (what === 'intervals' ? stageById('intervalles') : what === 'chords' ? stageById('accords') : stageById('deuxmains'));
     const goal = S2 && S2.crit ? S2.crit[0] : null;
     const lines = [];
-    lines.push(`Ton coup d’œil, c’est le temps d’affichage auquel tu réussis environ 85 % des formes${res.n < MIN_ITEMS ? (opts.noPath ? ` (estimation fragile : ${res.n} réponses)` : ` (estimation fragile : ${res.n} réponses ; il en faut ${MIN_ITEMS} pour qu’une minute compte)`) : ''}.`);
-    if (opts.noPath) lines.push(`Repère : ${THR[what]} ms ou moins, au piano.`);
+    if (auto) {
+      lines.push(`Ton coup d’œil, c’est le temps d’affichage auquel tu réussis environ 85 % des formes${res.n < MIN_ITEMS ? (opts.noPath ? ` (estimation fragile : ${res.n} réponses)` : ` (estimation fragile : ${res.n} réponses ; il en faut ${MIN_ITEMS} pour qu’une minute compte)`) : ''}.`);
+      if (opts.noPath) lines.push(`Repère : ${THR[what]} ms ou moins, au piano.`);
+    } else lines.push(res.acc >= 0.9 ? 'Presque tout juste : raccourcis l’affichage, ou monte d’un niveau.' : res.acc < 0.7 ? 'Beaucoup d’erreurs : allonge l’affichage, ou descends d’un niveau.' : 'En « Auto », le temps s’adapte à tes réussites et mesure ton coup d’œil.');
     if (goal) {
       const reached = goal.test({ ...res, at: Date.now() });
       lines.push(reached ? `Critère de l’étape atteint aujourd’hui (${esc(goal.text)}).`
@@ -555,17 +718,19 @@ export function mountGlance(el, opts = {}) {
     if (slow.length) results.append(h('p', { class: 'small muted' }, 'Ratées : ', h('b', {}, slow.map(([k]) => catLabel(k)).join(' ; ')), ' : elles reviendront plus souvent.'));
     const days = dailyMetrics(30).filter(d => d[what] != null);
     if (days.length >= 2) {
-      results.append(lineChart({ values: days.map(d => d[what]), tips: days.map(d => `${d.day.split('-').reverse().join('/')} : ${d[what]} ms`), title: 'Ton coup d’œil, jour par jour (ms, plus bas = plus rapide)', yMin: 0, band: goal || opts.noPath ? [0, THR[what]] : null }));
+      results.append(lineChart({ values: days.map(d => d[what]), tips: days.map(d => `${d.day.split('-').reverse().join('/')} : ${d[what]} ms`), title: 'Ton coup d’œil, jour par jour (ms, plus bas = plus rapide ; en « Auto »)', yMin: 0, band: goal || opts.noPath ? [0, THR[what]] : null }));
     }
     results.hidden = false;
     renderIdle();
   };
   startBtn.addEventListener('click', start);
   stopBtn.addEventListener('click', () => finish(false));
+  listenBtn.addEventListener('click', () => { if (cur) playShape(cur); });
+  contBtn.addEventListener('click', () => resume());
   renderIdle();
   const offStatus = midi.on('status', () => { if (!running) renderIdle(); });
   // accès de test (automatisation)
-  window.__glance = { get cur() { return cur; }, get phase() { return phase; }, get T() { return T; }, get running() { return running; }, midis: () => (cur ? cur.midis.slice() : []) };
+  window.__glance = { get cur() { return cur; }, get phase() { return phase; }, get T() { return T; }, get running() { return running; }, get conf() { return conf; }, get show() { return show; }, midis: () => (cur ? cur.midis.slice() : []) };
   return () => { stop(); offStatus(); };
 }
 function statsSummary(items) {

@@ -2,7 +2,7 @@
 gardées, copie d'avant mise à jour, puis hors connexion.
 Usage : PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers python3 outils/tests/t_upgrade.py <dossier servi> <ancien> <nouveau> [url]
 (le dossier servi reçoit d'abord l'ancienne version, puis la nouvelle)"""
-import sys, subprocess, json, time
+import sys, subprocess, json, time, os
 from playwright.sync_api import sync_playwright
 
 SITE, OLD, NEW = sys.argv[1:4]
@@ -53,7 +53,9 @@ with sync_playwright() as p:
     pg.wait_for_timeout(4500)
     v1 = pg.evaluate("import('./version.js').then(m => m.APP_VERSION)")
     print('après :', v1)
-    if v1 != '12.0': fail('version après mise à jour', v1)
+    import re as _re
+    want = _re.search(r"APP_VERSION = '([^']+)'", open(os.path.join(NEW, 'version.js'), encoding='utf-8').read()).group(1)
+    if v1 != want: fail('version après mise à jour', v1, 'au lieu de', want)
     data = pg.evaluate("import('./store.js').then(m => ({ p: m.store.get('improv.p'), octave: m.store.isDone('n2-im-octave'), cycle: m.store.get('quinze.cycle') }))")
     if 'n2-im-cadences:soprano-do' not in (data['p'] or {}) or not data['octave'] or (data['cycle'] or {}).get('n') != 2: fail('données perdues', data)
     snap = pg.evaluate("localStorage.getItem('parcours-piano-v1:avant-maj')")

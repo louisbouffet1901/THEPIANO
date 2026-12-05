@@ -877,6 +877,8 @@ export class TempoReader {
     res.precision = res.total ? res.ok / res.total : 0;
     res.items = results.map(r => ({ t: r.t, status: r.status, hand: r.hand, pitch: r.pitch, dt: r.dt, dur: r.dur, vel: r.vel ?? null, durMs: r.durMs ?? null }));
     res.spqMs = this.spqMs;
+    // V12.1 : les notes jouées, placées en noires depuis le début (pour écrire ce que tu as joué sous la partition)
+    res.played = this.played.map(p => ({ pitch: p.pitch, q: (p.time - this.zeroPerf) / this.spqMs + this.q0 }));
     this.stop(false);
     this.opts.onDone?.(res);
   }

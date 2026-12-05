@@ -6,7 +6,9 @@
 // pianistes, le nombre de regards est ce qui distingue le plus les bons lecteurs : Cara 2023).
 // Sauter sans regarder est plus lié à l'expérience des sauts qu'au niveau général de lecture (Lehmann et Ericsson
 // 1996) : les sauts s'entraînent pour eux-mêmes.
-import { h, esc, fmtPct } from './util.js';
+// V12.1 : le tempo se règle ; après une erreur, on ne passe plus à la suite : les notes fausses sont en rouge sur la
+// partition, ce que tu as joué est écrit dessous, et l'on choisit de rejouer ou de passer à la suivante.
+import { h, esc, fmtPct, noteNameFr } from './util.js';
 import { midi } from './midi.js';
 import { audio } from './audio.js';
 import { keyboard } from './diagrams.js';
@@ -14,6 +16,7 @@ import { lineChart } from './charts.js';
 import { Score, TempoReader } from './score.js';
 import { logActivity, logAway } from './activity.js';
 import { recordRun, stageById, stageStatus, dailyMetrics } from './readpath.js';
+import { segSetting, staffAbc, renderAbcInto, OK, BAD } from './lect-ui.js';
 
 /* ------------------------------------------------------------------ */
 /* Tonalités et notes (degrés diatoniques : do4 = 28, comme ailleurs)   */
@@ -253,6 +256,42 @@ const CONF = {
   6: { kind: 'prog', n: 6, bpm: 60, gen: rnd => genProgression(rnd), title: 'Enchaînements', sub: 'quatre accords d’une tonalité, un par temps, au clic' },
 };
 export const LOOKS = ['Jamais', 'Une ou deux fois', 'Plus souvent'];
+export const BPM_OPTS = [50, 60, 66, 76, 88];
+
+/**
+ * V12.1 : ce que tu as joué, temps par temps, sous la partition. Chaque note jouée va au temps écrit le plus proche (à
+ * un demi-temps près) ; écrite avec l'armure de l'exercice, juste en vert, fausse en rouge. wrong : les temps faux.
+ */
+export function chainPlayedView(it, res) {
+  const K = KEYS[it.key] || KEYS.C;
+  const byT = new Map();
+  for (const r of res.items || []) {
+    const k = Math.round(r.t * 4) / 4;
+    const e = byT.get(k) || { t: k, want: [], dur: r.dur || 1, got: [] };
+    e.want.push(r.pitch);
+    byT.set(k, e);
+  }
+  const ev = [...byT.values()].sort((a, b) => a.t - b.t);
+  for (const p of res.played || []) {
+    let best = null, bd = Infinity;
+    for (const e of ev) { const d = Math.abs(p.q - e.t); if (d < bd) { bd = d; best = e; } }
+    if (best && bd <= 0.5) best.got.push(p.pitch);
+  }
+  const meter = it.style === 'valse' ? 3 : 4;
+  const flats = K.alt.includes(-1);
+  const abc = staffAbc(ev.map(e => ({ ms: e.got, d: e.dur })), { clef: it.clef, meter, keyAbc: K.abc, alt: K.alt, flats });
+  const colors = ev.filter(e => e.got.length).map(e => [...new Set(e.got)].sort((a, b) => a - b).map(m => (e.want.includes(m) ? OK : BAD)));
+  const same = (a, b) => a.length === b.length && a.every(x => b.includes(x));
+  const wrong = ev.map((e, i) => ({ i, want: [...new Set(e.want)].sort((a, b) => a - b), got: [...new Set(e.got)].sort((a, b) => a - b) })).filter(x => !same(x.got, x.want));
+  return { abc, colors, wrong, n: ev.length, flats };
+}
+/** Les erreurs en mots : « 3e : fa3 au lieu de mi3 ; 7e : oubliée (sol3) ». */
+export function wrongText(v, { max = 3 } = {}) {
+  const nm = ms => ms.map(m => noteNameFr(m, { flats: v.flats })).join('-');
+  const ord = i => `${i + 1}${i ? 'e' : 're'}`;
+  const parts = v.wrong.slice(0, max).map(w => `${ord(w.i)} : ${w.got.length ? `${nm(w.got)} au lieu de ${nm(w.want)}` : `oubliée (${nm(w.want)})`}`);
+  return parts.join(' ; ') + (v.wrong.length > max ? ` ; et ${v.wrong.length - max} autre${v.wrong.length - max > 1 ? 's' : ''}` : '');
+}
 
 /**
  * opts : { level: 3 | 4 | 5, stage, bare, title, record, onFinish(res, { validated }) }
@@ -270,15 +309,19 @@ export function mountTempoDrill(el, opts = {}) {
 
   const info = h('p', { class: 'small ns-info' });
   const startBtn = h('button', { class: 'btn primary', type: 'button' }, `Commencer (${C.n} ${C.kind === 'chain' ? 'chaînes' : C.kind === 'prog' ? 'enchaînements' : 'séries'}, ≈ 2 min)`);
-  const idle = h('div', { class: 'ns-idle' }, info, h('div', { class: 'btn-row' }, startBtn));
+  // V12.1 : le tempo au choix (la difficulté se règle aussi par le type de chaîne, au-dessus)
+  const setBpm = segSetting({ label: 'Tempo', key: `ui.lect.chain${level}.bpm`, def: C.bpm, options: BPM_OPTS.map(v => ({ v, l: `♩ = ${v}` })), onChange: () => renderIdle() });
+  const idle = h('div', { class: 'ns-idle' }, h('div', { class: 'lr-settings' }, setBpm.el), info, h('div', { class: 'btn-row' }, startBtn));
+  let bpm = setBpm.get();
   const renderIdle = () => {
     const st = S ? stageStatus(S.id) : null;
+    const b = setBpm.get();
     const what = C.kind === 'chain'
-      ? `Seul le nom de la première note est écrit. Pendant le décompte, lis la mélodie (le sens, la taille des intervalles) ; puis joue-la au clic (♩ = ${C.bpm}), sans t’arrêter, <b>les yeux sur la partition</b>.`
+      ? `Seul le nom de la première note est écrit. Pendant le décompte, lis la mélodie (le sens, la taille des intervalles) ; puis joue-la au clic (♩ = ${b}), sans t’arrêter, <b>les yeux sur la partition</b>.`
       : C.kind === 'prog'
-        ? `Pendant le décompte, lis l’armure, puis le premier accord en entier ; pour les suivants, ne lis que ce qui bouge. Un accord par temps (♩ = ${C.bpm}), sans t’arrêter. Après chaque enchaînement, ses degrés et ce qui a bougé s’affichent.`
-        : `Pendant le décompte, repère les sauts ; puis joue au clic (♩ = ${C.bpm}). Mesure le saut, pars tôt, vise au toucher, <b>les yeux sur la partition</b>.`;
-    info.innerHTML = what + (S && st && !st.done ? ` Critère de l’étape : ${esc(S.crit[0].text)} (${st.parts[0].have} jour${st.parts[0].have > 1 ? 's' : ''} sur ${st.parts[0].need}).` : '')
+        ? `Pendant le décompte, lis l’armure, puis le premier accord en entier ; pour les suivants, ne lis que ce qui bouge. Un accord par temps (♩ = ${b}), sans t’arrêter. Après chaque enchaînement, ses degrés et ce qui a bougé s’affichent.`
+        : `Pendant le décompte, repère les sauts ; puis joue au clic (♩ = ${b}). Mesure le saut, pars tôt, vise au toucher, <b>les yeux sur la partition</b>.`;
+    info.innerHTML = what + ' Après une erreur, l’appli s’arrête et te montre ce que tu as joué.' + (S && st && !st.done ? ` Critère de l’étape : ${esc(S.crit[0].text)} (${st.parts[0].have} jour${st.parts[0].have > 1 ? 's' : ''} sur ${st.parts[0].need}).` : '')
       + (midi.status !== 'ready' ? (opts.noPath ? ' Piano non branché : un clavier s’affiche à l’écran.' : ' Piano non branché : un clavier s’affiche à l’écran ; l’étape se valide au piano.') : '');
   };
 
@@ -288,13 +331,18 @@ export function mountTempoDrill(el, opts = {}) {
   const scoreHost = h('div', { class: 'cd-score' });
   const status = h('div', { class: 'small muted cd-status', role: 'status' });
   const fb = h('div', { class: 'ns-fb' });
+  // V12.1 : l'erreur montrée (ce que tu as joué, sous la partition) ; rejouer ou passer à la suivante
+  const revPlayed = h('div', { class: 'lr-played' });
+  const retryBtn = h('button', { class: 'btn sm', type: 'button' }, 'Rejouer');
+  const nextBtn = h('button', { class: 'btn primary sm', type: 'button' }, 'Suivante');
+  const revBox = h('div', { class: 'lr-review', hidden: true }, revPlayed, h('div', { class: 'btn-row lr-actions' }, retryBtn, nextBtn));
   const inputHost = h('div', { class: 'ns-input' });
-  const stage = h('div', { class: 'ns-stage', hidden: true }, h('div', { class: 'ns-top' }, counter, stopBtn), hint, scoreHost, status, fb, inputHost);
+  const stage = h('div', { class: 'ns-stage', hidden: true }, h('div', { class: 'ns-top' }, counter, stopBtn), hint, scoreHost, status, fb, revBox, inputHost);
   const ask = h('div', { class: 'cd-ask', hidden: true });
   const results = h('div', { class: 'ns-results', hidden: true });
   body.append(idle, stage, ask, results);
 
-  let running = false, reader = null, score = null, items = [], timers = [], t0 = 0, mode = 'midi', idx = 0;
+  let running = false, reader = null, score = null, items = [], timers = [], t0 = 0, mode = 'midi', idx = 0, curIt = null;
   const later = (fn, ms) => { const t = setTimeout(fn, ms); timers.push(t); return t; };
   const showCounter = () => {
     const good = items.filter(x => x.good).length;
@@ -304,23 +352,28 @@ export function mountTempoDrill(el, opts = {}) {
     if (!running) return;
     if (idx >= C.n) { askLooks(); return; }
     const it = C.gen(Math.random, idx);
+    curIt = it;
     scoreHost.innerHTML = '';
     hint.textContent = it.hint;
     score = new Score(scoreHost, it.abc, { staffwidth: 420 });
     fb.textContent = ''; fb.className = 'ns-fb';
+    revBox.hidden = true;
     showCounter();
+    await play(it, res => done(res, it));
+  };
+  /** Une lecture au clic de l'élément affiché (la première, ou « Rejouer »). */
+  const play = async (it, onDone) => {
     const sc = score;
     reader = new TempoReader(sc, {
-      qpm: C.bpm * sc.beatQ,
+      qpm: bpm * sc.beatQ,
       onCount: pos => { status.textContent = pos ? `Lis pendant le décompte : ${pos.waiting ? '…' : pos.inBar}` : 'Joue, sans t’arrêter.'; },
-      onDone: res => done(res, it),
+      onDone,
     });
     await reader.start();
     if (!running) reader?.stop();
   };
-  const done = (res, it) => {
-    reader = null;
-    if (!running) return;
+  /** Réussi ? Chaîne : aucune note manquée, au plus une en trop ; sauts et enchaînements : toutes les arrivées. */
+  const evalItem = (it, res) => {
     let land = null;
     if (it.landings) {
       const by = new Map();
@@ -329,6 +382,41 @@ export function mountTempoDrill(el, opts = {}) {
       land = { hits, total: it.landings.length };
     }
     const good = it.kind === 'chain' ? res.miss === 0 && res.extra <= 1 : land.hits === land.total && res.extra <= 2;
+    return { good, land };
+  };
+  /** Après une erreur : ce que tu as joué, écrit sous la partition ; on rejoue ou on passe (rien n'avance tout seul). */
+  const showReview = (it, res) => {
+    const v = chainPlayedView(it, res);
+    revPlayed.innerHTML = '';
+    if (res.played?.length) {
+      revPlayed.append(h('div', { class: 'lr-cap small' }, 'Tu as joué'));
+      const host = h('div', { class: 'lr-staff' });
+      revPlayed.append(host);
+      renderAbcInto(host, v.abc, { staffwidth: 420, scale: 1, colors: v.colors });
+    }
+    if (v.wrong.length) revPlayed.append(h('p', { class: 'small lr-wrong' }, wrongText(v)));
+    status.textContent = '';
+    nextBtn.textContent = idx >= C.n ? 'Terminer' : 'Suivante';
+    revBox.hidden = false;
+  };
+  const retry = async () => {
+    if (!running || !curIt) return;
+    revBox.hidden = true;
+    fb.textContent = ''; fb.className = 'ns-fb';
+    await play(curIt, res => {
+      reader = null;
+      if (!running) return;
+      const { good, land } = evalItem(curIt, res);
+      fb.className = 'ns-fb ' + (good ? 'ok' : 'bad');
+      if (good) { fb.textContent = '✓ Juste, cette fois.'; later(nextItem, 1300); return; }
+      fb.textContent = curIt.kind === 'chain' ? `Encore ${res.miss} note${res.miss > 1 ? 's' : ''} manquée${res.miss > 1 ? 's' : ''} (en rouge).` : `Encore ${land.total - land.hits} arrivée${land.total - land.hits > 1 ? 's' : ''} manquée${land.total - land.hits > 1 ? 's' : ''} (en rouge).`;
+      showReview(curIt, res);
+    });
+  };
+  const done = (res, it) => {
+    reader = null;
+    if (!running) return;
+    const { good, land } = evalItem(it, res);
     items.push({ good, total: res.total, okN: res.ok + res.late, miss: res.miss, extra: res.extra, land });
     fb.className = 'ns-fb ' + (good ? 'ok' : 'bad');
     if (it.kind === 'prog') {
@@ -339,7 +427,8 @@ export function mountTempoDrill(el, opts = {}) {
       : `${land.total - land.hits} arrivée${land.total - land.hits > 1 ? 's' : ''} manquée${land.total - land.hits > 1 ? 's' : ''} sur ${land.total} (en rouge)`;
     idx++;
     showCounter();
-    later(nextItem, it.kind === 'prog' ? (good ? 2600 : 3600) : good ? 1100 : 2400);
+    if (good) later(nextItem, it.kind === 'prog' ? 2600 : 1100);
+    else showReview(it, res);
   };
   const askLooks = () => {
     running = false;
@@ -360,6 +449,7 @@ export function mountTempoDrill(el, opts = {}) {
     if (running) return;
     try { await audio.ensure(); } catch (e) { /* */ }
     mode = midi.status === 'ready' ? 'midi' : 'screen';
+    bpm = setBpm.get();
     items = []; idx = 0;
     running = true;
     t0 = performance.now();
@@ -371,6 +461,7 @@ export function mountTempoDrill(el, opts = {}) {
     running = false;
     reader?.stop(); reader = null;
     timers.forEach(clearTimeout); timers = [];
+    revBox.hidden = true;
   };
   const finish = looks => {
     const elapsed = (performance.now() - t0) / 1000;
@@ -381,7 +472,7 @@ export function mountTempoDrill(el, opts = {}) {
     const total = items.reduce((a, x) => a + x.total, 0), okN = items.reduce((a, x) => a + x.okN, 0);
     const lands = items.filter(x => x.land);
     const landAcc = lands.length ? lands.reduce((a, x) => a + x.land.hits, 0) / Math.max(1, lands.reduce((a, x) => a + x.land.total, 0)) : null;
-    const res = { kind: C.kind, level, input: mode, n: items.length, good, acc: total ? okN / total : 0, landAcc, looks: looks ?? null, bpm: C.bpm, dur: Math.round(elapsed) };
+    const res = { kind: C.kind, level, input: mode, n: items.length, good, acc: total ? okN / total : 0, landAcc, looks: looks ?? null, bpm, dur: Math.round(elapsed) };
     if (C.kind === 'prog') res.chordAcc = landAcc;
     const min = Math.max(1, Math.round(elapsed / 60));
     if (mode === 'midi') logActivity('lecture', min); else logAway('lecture', min);
@@ -408,6 +499,8 @@ export function mountTempoDrill(el, opts = {}) {
   };
   startBtn.addEventListener('click', start);
   stopBtn.addEventListener('click', () => { if (items.length) askLooks(); else { stop(); stage.hidden = true; idle.hidden = false; } });
+  retryBtn.addEventListener('click', retry);
+  nextBtn.addEventListener('click', () => { revBox.hidden = true; nextItem(); });
   renderIdle();
   const offStatus = midi.on('status', () => { if (!running) renderIdle(); });
   window.__chain = { get running() { return running; }, get idx() { return idx; }, get reader() { return reader; }, get score() { return score; } };
