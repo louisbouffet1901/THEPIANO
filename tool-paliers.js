@@ -94,7 +94,8 @@ function saveSummary(lesson, title, steps) {
 /* ------------------------------------------------------------------ */
 /* Affichage                                                           */
 /* ------------------------------------------------------------------ */
-// cfg : { lesson, steps: [{ id, title, what, why, tip?, keys?, ...config de l'accompagnateur }] }
+// cfg : { lesson, steps: [{ id, title, what, why, tip?, keys?, ex?, ...config de l'accompagnateur }], onTake?(ok, step) }
+// (V12 : onTake, pour le bloc C des 15 minutes ; ex, un exemple de la main droite à écouter sur ta main gauche)
 export function mountPaliers(el, cfg) {
   const { lesson, steps } = cfg;
   const title = lessonById(lesson)?.title || '';
@@ -114,11 +115,11 @@ export function mountPaliers(el, cfg) {
     head.append(
       h('div', { class: 'card-top' }, h('span', { class: 'eyebrow' }, cur >= 0 ? `Exercice ${cur + 1} sur ${steps.length} : ${steps[cur].title}` : 'Tous les exercices sont validés'), h('span', { class: 'small' }, `${done}/${steps.length} validé${done > 1 ? 's' : ''}`)),
       h('div', { class: 'progress' }, h('i', { style: { width: `${done / steps.length * 100}%` } })),
-      h('p', { class: 'small mb-0' }, 'Joue, puis arrête : l’appli vérifie ta prise. Un exercice est validé quand tu le réussis deux jours différents.'));
+      h('p', { class: 'small mb-0' }, 'Joue : la prise s’arrête seule à la fin de la grille, puis l’appli la vérifie. Un exercice est validé quand tu le réussis deux jours différents.'));
     const sum = saveSummary(lesson, title, steps);
     if (!sum.cur && sum.cur !== 0 && sum.mastered === steps.length && !store.isDone(lesson)) {
       store.setDone(lesson, true);
-      toast('Leçon terminée : tous les exercices sont validés', 'ok', 4000);
+      toast(`${/^mg\d/.test(lesson) ? 'Étape terminée' : 'Leçon terminée'} : tous les exercices sont validés`, 'ok', 4000);
     }
   };
 
@@ -161,7 +162,7 @@ export function mountPaliers(el, cfg) {
       cleanup = mountImprov(host, {
         step: stepCfg,
         title: key ? `Accompagnateur · ${key.label.replace(/^\d\. /, '').toLowerCase()}` : 'Accompagnateur',
-        onResult: res => { record(lesson, s, res, key ? key.label : null); refresh(); },
+        onResult: res => { record(lesson, s, res, key ? key.label : null); refresh(); cfg.onTake?.(!!res.ok, s); },
       });
     };
     const renderKeys = () => {

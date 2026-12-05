@@ -2300,3 +2300,12 @@ details.pas > summary::before { flex: none; }
 .or-grid { margin-top: 10px; }
 .or-hint { margin: 8px 0 0; color: var(--text-3); }
 a.or-entry { margin-top: 0; }
+
+/* V12 : le parcours d'improvisation « une main gauche à la fois » */
+.stage-lh { border-left: 4px solid var(--lh); }
+.stage-lh .eyebrow { color: var(--lh); }
+.stage-lh-what { margin: 6px 0 8px; font-size: 15.5px; line-height: 1.5; }
+.stage-change { margin: 0; font-size: 14px; color: var(--text-2); }
+.stage-change b { color: var(--accent-strong); }
+.lesson-list.later .num { background: var(--surface-3); }
+.qz-stage { margin: 0 0 10px; color: var(--text-2); }

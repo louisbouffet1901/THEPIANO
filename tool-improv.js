@@ -281,6 +281,20 @@ export const IMPROV_PRESETS = {
   'ah-vous-min': { title: 'Ah ! vous dirai-je, maman, en do mineur', tonic: 0, mode: 'min', meter: 4, custom: AH_VOUS('min'), pattern: 'mg-basse-accord', bpm: 72,
     melody: MEL('60 60 67 67 | 68 68 67:2 | 65 65 63 63 | 62 62 60:2 | 67 67 65 65 | 63 63 62:2 | 67 67 65 65 | 63 63 62:2 | 60 60 67 67 | 68 68 67:2 | 65 65 63 63 | 62 62 60:2'),
     targets: [60, 68, 65, 62, 67, 63, 67, 63, 60, 68, 65, 62], targetName: 'L’air en mineur', targetHelp: 'L’air en do mineur : mi devient mi♭, la devient la♭. Les notes en or sont celles du premier temps.' },
+  /* ---- V12 : le parcours « une main gauche à la fois » (content-parcours.js). Trois grilles de huit mesures, toutes
+     en accords de trois sons : do majeur sur I et V, puis sur I, IV et V, et la mineur sur i, iv et V (à quatre et à
+     trois temps). La mélodie est celle que l'appli joue pendant que tu apprends ta main gauche (guide : 'melody') :
+     des notes de l'accord, en blanches, pour que la gauche entende une autre ligne sans être dérangée. ---- */
+  'pm-do-1': { title: 'Parcours (étapes 1 à 4) : do majeur, I et V', tonic: 0, mode: 'maj', meter: 4, bars: ['I', 'I', 'V', 'V', 'I', 'I', 'V', 'I'], pattern: 'mg-basse-accord', bpm: 60,
+    melody: MEL('64:2 67:2 | 72:2 67:2 | 71:2 74:2 | 67:4 | 64:2 67:2 | 72:2 76:2 | 74:2 71:2 | 72:4') },
+  'pm-do-2': { title: 'Parcours (étapes 5 et 9) : do majeur, I, IV et V', tonic: 0, mode: 'maj', meter: 4, bars: ['I', 'IV', 'I', 'V', 'I', 'IV', 'V', 'I'], pattern: 'mg-basse-accord', bpm: 60,
+    melody: MEL('64:2 67:2 | 69:2 72:2 | 67:2 64:2 | 67:4 | 64:2 67:2 | 69:2 72:2 | 74:2 71:2 | 72:4') },
+  'pm-la-2': { title: 'Parcours (étapes 6 et 10) : la mineur, i, iv et V', tonic: 9, mode: 'min', meter: 4, bars: ['i', 'iv', 'i', 'V', 'i', 'iv', 'V', 'i'], pattern: 'mg-basse-accord', bpm: 60,
+    melody: MEL('69:2 72:2 | 74:2 77:2 | 76:2 72:2 | 71:4 | 69:2 72:2 | 74:2 77:2 | 76:2 68:2 | 69:4') },
+  'pm-do-3': { title: 'Parcours (étape 7) : valse en do majeur, I, IV et V', tonic: 0, mode: 'maj', meter: 3, bars: ['I', 'IV', 'I', 'V', 'I', 'IV', 'V', 'I'], pattern: 'mg-valse', bpm: 72,
+    melody: MEL('72:2 67 | 69:2 72 | 76:2 72 | 74:3 | 72:2 67 | 69:2 77 | 74:2 71 | 72:3') },
+  'pm-la-3': { title: 'Parcours (étape 8) : valse en la mineur, i, iv et V', tonic: 9, mode: 'min', meter: 3, bars: ['i', 'iv', 'i', 'V', 'i', 'iv', 'V', 'i'], pattern: 'mg-valse', bpm: 72,
+    melody: MEL('69:2 72 | 74:2 77 | 76:2 72 | 71:3 | 69:2 72 | 74:2 77 | 76:2 68 | 69:3') },
 };
 
 // Romanesca + Prinner : les huit premières mesures de la grille des schémas (accords et soprano)
@@ -417,11 +431,14 @@ export function lhPlan(timeline, { shift = 0 } = {}) {
 }
 /** La formule de main gauche par défaut : la valse à trois temps, basse et accord sinon. */
 export const defaultFormula = meter => (meter === 3 ? 'valse' : 'basse-accord');
+/** Basse puis accord (V12) : la durée de la basse, en temps (2 à quatre temps, sinon tout sauf le dernier). */
+export const basseHalf = beats => (beats >= 4 ? 2 : Math.max(1, beats - 1));
 /** Les formules de main gauche à jouer soi-même : leur nom, et ce qu'elles demandent (pour l'affichage). */
 export const FORMULAS = {
   basse: { label: 'la basse seule', bass: true },
   ostinato: { label: 'l’ostinato', bass: true },
   plaque: { label: 'les accords plaqués', bass: false },
+  'basse-puis': { label: 'basse puis accord', bass: true },
   'basse-accord': { label: 'basse et accord', bass: true },
   valse: { label: 'la valse', bass: true },
   arpege: { label: 'l’arpège', bass: true },
@@ -515,6 +532,13 @@ export const PATTERNS = {
     if (part === 'bass') { note(v.lh.bass, t, dur * 0.98, 50); return; }
     v.lh.chord.forEach(m => note(m, t, dur * 0.98, 44));
   },
+  // V12 : basse puis accord, deux attaques par mesure (la basse en blanche, puis l'accord au 3e temps ; à trois temps,
+  // l'accord au 3e) : entre la basse seule et « basse et accord »
+  'mg-basse-puis': ({ v, t, beats, spb, note, part }) => {
+    const half = basseHalf(beats);
+    note(v.lh.bass, t, spb * half * 0.95, 56);
+    if (part !== 'bass' && half < beats) v.lh.chord.forEach(m => note(m, t + half * spb, spb * (beats - half) * 0.9, 42));
+  },
   'mg-basse-accord': ({ v, t, beats, spb, note, part }) => {
     for (let b = 0; b < beats; b++) {
       const at = t + b * spb;
@@ -545,6 +569,7 @@ export const PATTERNS = {
 };
 const PATTERN_LABELS = [['basse-accord', 'basse + accord (nocturne)'], ['arpege', 'arpège élargi'], ['romance', 'romance (croches, jusqu’à la dixième)'], ['elegie', 'élégie (vagues de triolets)'],
   ['repeated', 'accords répétés (prélude)'], ['choral', 'choral'], ['accords', 'accords tenus'], ['valse', 'valse (3 temps)'], ['alberti', 'basse d’Alberti'], ['ostinato', 'ostinato (quinte bercée)'], ['bourdon', 'bourdon (quinte tenue)'], ['triolets', 'triolets (op. 15)'], ['agite', 'agité (accords battus)'], ['basse', 'basse seule'],
+  ['mg-basse', 'ta main gauche : la basse seule'], ['mg-basse-puis', 'ta main gauche : basse puis accord'],
   ['mg-basse-accord', 'ta main gauche : basse et accord'], ['mg-valse', 'ta main gauche : valse'], ['mg-arpege', 'ta main gauche : arpège'], ['mg-alberti', 'ta main gauche : Alberti'], ['mg-plaque', 'ta main gauche : accords plaqués']];
 
 /* ------------------------------------------------------------------ */
@@ -646,7 +671,7 @@ export { ornateMelody as _ornateMelody, figureMelody as _figureMelody, OP15_GRID
 //   tr (transposition, en demi-tons), bpm?, qr: { variant, figure }, echo: { rhythms, end, count, sing }, checks: [...] }
 // cfg.onResult(res) : appelé à la fin d'une prise de palier, avec { ok, lines, score }.
 // formules dont le rythme de main gauche est vérifiable (formulaSteps) ; l'ostinato des leçons = une note par temps
-const LH_DIAG = new Set(['plaque', 'basse', 'basse-accord', 'valse', 'arpege', 'alberti', 'ostinato']);
+const LH_DIAG = new Set(['plaque', 'basse', 'basse-puis', 'basse-accord', 'valse', 'arpege', 'alberti', 'ostinato']);
 export function mountImprov(el, cfg = {}) {
   const step = cfg.step || null;
   let presetId = step?.preset || cfg.preset || 'n1-nocturne';
@@ -707,6 +732,10 @@ export function mountImprov(el, cfg = {}) {
   const skelBtn = h('button', { class: 'btn sm ghost', type: 'button', hidden: true, title: 'L’appli joue les notes d’appui sur l’accompagnement : chante-les avec elle' }, 'Écouter le squelette');
   const goldBtn = h('button', { class: 'btn sm ghost', type: 'button', hidden: true, 'aria-pressed': 'false' }, 'Voir l’or');
   const gridBtn = h('button', { class: 'btn sm ghost', type: 'button', hidden: true, 'aria-pressed': 'false' }, 'Voir les accords');
+  // V12 : un exemple de l'exercice (step.ex : la main droite, en notes MIDI et en temps), joué sur ta main gauche, quatre mesures
+  const exMel = step?.ex ? MEL(step.ex) : null;
+  const exBeats = () => (step?.exBars || 4) * (P?.meter || 4);
+  const exBtn = h('button', { class: 'btn sm ghost', type: 'button', hidden: !exMel, title: 'Ta main gauche et une main droite possible, quatre mesures' }, 'Écouter un exemple');
   // l'essentiel d'abord ; le motif de main gauche, la répétition et le clic dans « Options »
   const loopsField = h('label', { class: 'field inline' }, 'Répétition', loops);
   const optRow = h('div', { class: 'score-ctrl score-ctrl-opt' }, h('label', { class: 'field inline' }, 'Main gauche', patSel), loopsField, clickBtn);
@@ -718,7 +747,7 @@ export function mountImprov(el, cfg = {}) {
   const modeGrp = h('span', { class: 'ctrl-grp' }, modeLbl, modeSeg), lhGrp = h('span', { class: 'ctrl-grp' }, lhLbl, lhSeg);
   foot.append(
     h('div', { class: 'score-ctrl' }, playBtn, h('label', { class: 'range' }, 'Tempo', rng, out), replayBtn, keepBtn),
-    h('div', { class: 'score-ctrl score-ctrl-2' }, modeGrp, lhGrp, modelBtn, mgBtn, skelBtn, goldBtn, gridBtn, optBtn),
+    h('div', { class: 'score-ctrl score-ctrl-2' }, modeGrp, lhGrp, modelBtn, exBtn, mgBtn, skelBtn, goldBtn, gridBtn, optBtn),
     optRow,
     h('div', { style: { width: '100%' } }, status));
   if (step) {
@@ -770,7 +799,7 @@ export function mountImprov(el, cfg = {}) {
     gridBtn.setAttribute('aria-pressed', String(gridOn));
   };
   const handsText = () => (!gridOn ? (step?.guide === 'melody' ? ' L’appli joue l’air ; ta main gauche cherche les accords, d’oreille.' : ' Les accords sont à trouver d’oreille.')
-    : lhMode === 'basse' ? ' Ta main gauche joue l’accord (en brun), l’appli la basse.' : lhMode === 'moi' && fm() ? ` Ta main gauche : ${FORMULAS[fm()].label} (en brun).` : '');
+    : lhMode === 'basse' ? ' Ta main gauche joue l’accord (en brun), l’appli la basse.' : lhMode === 'moi' && fm() ? ` Ta main gauche : ${FORMULAS[fm()].label} (en brun).${step?.guide === 'melody' && P?.melody ? ' L’appli joue la mélodie.' : ''}` : '');
   const statusIdle = () => !timeline ? '' : mode === 'qr' ? `${timeline.length} accords · question – réponse : écoute, puis réponds à la main droite (au-dessus du do3).`
     : mode === 'echo' ? 'Imitation : écoute la phrase, chante-la, puis rejoue-la à la main droite.'
       : mode === 'squelette' ? squeletteHelp()
@@ -832,6 +861,7 @@ export function mountImprov(el, cfg = {}) {
     gridBox.innerHTML = '';
     const what = P.targetLabel === 'appoggiature' ? 'appoggiature à poser' : 'note en or à poser';
     const showLh = !!fm() && lhMode !== 'app' && gridOn;
+    const onlyBass = fm() === 'basse' && lhMode === 'moi';
     timeline.forEach((ch, i) => {
       const notesTxt = CHORDS[ch.q].iv.map(x => pcName((ch.root + x) % 12, ch)).join(' ');
       // la note en or de l'accord (mode squelette) : toute la ligne est lisible avant le départ
@@ -840,7 +870,7 @@ export function mountImprov(el, cfg = {}) {
       const cell = gridOn ? h('div', { class: 'ig-cell' + (ch.beats < P.meter ? ' half' : ''), role: 'listitem', 'data-i': i, title: `${ch.name} : ${notesTxt}` },
         ch.section ? h('span', { class: 'ig-sec' }, ch.section) : null,
         h('b', {}, ch.label || '·'), ch.label ? null : h('span', { class: 'ig-name' }, ch.name), h('span', { class: 'ig-notes' }, notesTxt),
-        lh ? h('span', { class: 'ig-lh', title: 'Ta main gauche' }, 'MG : ' + lh.chord.map(m => pcName(pc(m), ch)).join(' ')) : null,
+        lh ? h('span', { class: 'ig-lh', title: 'Ta main gauche' }, 'MG : ' + (onlyBass ? pcName(pc(lh.line ?? lh.bass), ch) : lh.chord.map(m => pcName(pc(m), ch)).join(' '))) : null,
         tg != null ? h('span', { class: 'ig-tg', title: `${what} : ${tgName(tg, ch)}` }, tgName(tg, ch)) : null)
         // harmoniser : l'accord est à trouver d'oreille (seules les mesures sont affichées)
         : h('div', { class: 'ig-cell hidden-ch' + (ch.beats < P.meter ? ' half' : ''), role: 'listitem', 'data-i': i, title: 'Accord à trouver' },
@@ -930,6 +960,7 @@ export function mountImprov(el, cfg = {}) {
     const maxLoops = segs ? 0 : demo ? 1 : +loops.value;
     while (nextTime < audio.now() + 0.3) {
       if (maxLoops && idx >= timeline.length * maxLoops) { const end = nextTime; setTimeout(() => stop(true), Math.max(0, (end - audio.now()) * 1000) + 300); playing = false; return; }
+      if (demo?.kind === 'example' && timeline[idx % timeline.length].at >= exBeats()) { const end = nextTime; setTimeout(() => stop(true), Math.max(0, (end - audio.now()) * 1000) + 300); playing = false; return; }
       if (segs && segs.done) { const end = nextTime; setTimeout(() => stop(true), Math.max(0, (end - audio.now()) * 1000) + 300); playing = false; return; }
       const ch = timeline[idx % timeline.length];
       const v = voicing(ch);
@@ -951,6 +982,9 @@ export function mountImprov(el, cfg = {}) {
       const at0 = ch.at;
       if (P.melody && (step?.guide === 'melody' && !demo || demo?.kind === 'melody')) {
         for (const n of P.melody) if (n.t >= at0 - 1e-6 && n.t < at0 + ch.beats - 1e-6) note(n.m, t + (n.t - at0) * spb, n.d * spb * 0.92, 72);
+      }
+      if (demo?.kind === 'example' && exMel) {
+        for (const n of exMel) if (n.t >= at0 - 1e-6 && n.t < at0 + ch.beats - 1e-6) note(n.m, t + (n.t - at0) * spb, n.d * spb * 0.92, 70);
       }
       if (demo?.kind === 'skeleton' && !ch.silent && ownsTarget(idx)) {
         const m = targetAt(idx);
@@ -1098,7 +1132,8 @@ export function mountImprov(el, cfg = {}) {
     if (demo) {
       status.textContent = demo.kind === 'mg' ? `Écoute la main gauche que tu vas jouer (${FORMULAS[fm()]?.label || 'basse et accord'}) : un tour de la grille.`
         : demo.kind === 'skeleton' ? 'Écoute le squelette : chante-le avec l’appli, à voix haute ou dans ta tête. Puis joue-le, de mémoire.'
-          : 'Écoute…';
+          : demo.kind === 'example' ? `Un exemple, quatre mesures : ta main gauche (${FORMULAS[fm()]?.label || 'la formule de l’étape'}) et une main droite possible.`
+            : 'Écoute…';
       return;
     }
     if (opts.replay) {
@@ -1305,6 +1340,7 @@ export function mountImprov(el, cfg = {}) {
     status.textContent = 'Une question (deux mesures), puis une réponse possible : même rythme au départ, fin sur la tonique.';
   });
   mgBtn.addEventListener('click', () => { if (playing) stop(); start({ demo: { kind: 'mg' } }); });
+  exBtn.addEventListener('click', () => { if (playing) stop(); start({ demo: { kind: 'example' } }); });
   skelBtn.addEventListener('click', () => { if (playing) stop(); start({ demo: { kind: 'skeleton' } }); });
   goldBtn.addEventListener('click', () => { goldOn = !goldOn; updateModeUI(); renderGrid(); });
   gridBtn.addEventListener('click', () => { gridOn = !gridOn; renderGrid(); updateHelpers(); showChord(idx || 0, playing); if (!playing) status.textContent = statusIdle(); });

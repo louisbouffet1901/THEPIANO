@@ -1,7 +1,8 @@
 // « Tes 15 minutes » (V9 ; allégées en V11 : plus de pièce de lecture ni de question de la semaine) : la page.
 // Un seul bouton, trois blocs de 5 minutes qui s'enchaînent, sur le matériel du cycle (quinze.js) :
 // A. rythme à deux mains (tool-rhythm.js, mountRhythmHands) ; B. réflexes de théorie, accords dans la tonalité, puis un
-// extrait de même armure (tool-reflexes.js, tool-sight.js) ; C. l'échelle de coordination (tool-echelle.js).
+// extrait de même armure (tool-reflexes.js, tool-sight.js) ; C. (V12) l'exercice du moment du parcours d'improvisation
+// « une main gauche à la fois » (parcours.js, tool-paliers.js) : une seule main gauche dans toute l'appli.
 // Une consigne d'une ligne ; les explications sont repliées sous « Pourquoi ? ». Le minuteur compte le temps de travail :
 // page visible, et une touche jouée ou un toucher dans la dernière minute. À 5 minutes, il invite au bloc suivant sans
 // couper la prise en cours ; le lendemain, chaque outil reprend là où tu en étais (palier, niveau, étape).
@@ -17,7 +18,7 @@ const SAVE_MS = 10 * 1000;
 const TODO = {
   A: cyc => `La main gauche tient le temps sur une touche grave, puis joue sa formule (${cyc.formulaText}) ; la main droite tape le rythme écrit sur une touche aiguë. Aux premiers passages, dis « 1 e et a ».`,
   B: () => 'Une minute de réflexes (dont une note à retrouver d’oreille), une minute d’accords dans la tonalité du jour, puis un extrait de même armure : nomme les accords de la main gauche, puis joue sans t’arrêter.',
-  C: cyc => `Improvise à deux mains sur ta formule (${cyc.formulaText}), une difficulté à la fois : on monte après deux tours propres, on redescend après deux échecs.`,
+  C: () => 'Ton exercice d’improvisation du moment, sur la main gauche de ton étape : la même que sur la page Improvisation.',
 };
 const WHY = {
   A: [
@@ -32,8 +33,8 @@ const WHY = {
     'Une question sur cinq est d’oreille : l’accord de la tonique, puis une note à rejouer. Jouer d’oreille nourrit l’improvisation et la lecture, par la coordination entre l’oreille et la main (McPherson). On commence par les notes de l’accord (1, 5, 3) ; une note s’ajoute quand 8 des 10 dernières réponses sont justes.',
   ],
   C: [
-    'Travailler chaque main seule, puis les réunir d’un coup, prépare mal au jeu à deux mains. Ce qui marche : la tâche entière, simplifiée, dont la difficulté monte selon tes réussites (Wenderoth et al., 2003 ; Wickens et al., 2013).',
-    'L’échelle n’augmente qu’une chose à la fois : le rythme de la main droite (les paliers) ou la liberté des notes (une note, les notes de l’accord, libre). Elle vérifie que ta main gauche garde sa formule, mesure par mesure : entraînée par la droite, arrêtée pendant une note tenue, ou décalée.',
+    'Une seule main gauche à la fois, dans toute l’appli : celle de ton étape d’improvisation. Changer de main gauche, d’accords et de tonalité à chaque leçon empêche la formule de devenir automatique ; on varie une fois qu’elle tient (Porter et Magill, 2010 : d’abord la même tâche répétée, puis de plus en plus de variété).',
+    'Chaque étape commence par la main gauche seule, puis la droite s’ajoute, une difficulté à la fois : la tâche entière, simplifiée, plutôt que chaque main à part (Wenderoth et al., 2003 ; Wickens et al., 2013). Ta main gauche est vérifiée mesure par mesure : entraînée par la droite, arrêtée pendant une note tenue, ou décalée.',
   ],
 };
 const fmtClock = ms => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -53,7 +54,7 @@ function cycleReport(snap) {
   return h('table', { class: 'qz-report' },
     h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, `1er jour`), h('th', {}, 'aujourd’hui'))),
     h('tbody', {},
-      row('Échelle (impro à deux mains)', f.ech, l.ech, Q.echText, (x, y) => x > y),
+      row('Improvisation : exercices validés', f.imp, l.imp, v => (v == null ? '—' : String(v)), (x, y) => x > y),
       row('Rythme à deux mains', f.rhythm, l.rhythm, Q.rhythmText, (x, y) => x > y),
       row('Accords lus et joués', f.npm, l.npm, v => (v == null ? '—' : `${v} par minute`), (x, y) => x > y),
       row('Réflexes : temps de réponse', f.refMs, l.refMs, fmtSec, (x, y) => x < y),
@@ -90,12 +91,12 @@ export function mountQuinze(el) {
       h('div', { class: 'card-top' }, h('span', { class: 'eyebrow' }, `Cycle ${c.n} · jour ${Math.min(idx, Q.CYCLE_DAYS)} sur ${Q.CYCLE_DAYS}`),
         h('span', { class: 'small qz-total' }, p.allDone ? '✓ fait aujourd’hui' : `${fmtMin(p.total)} sur 15 aujourd’hui`)),
       h('h2', { class: 'qz-title' }, cyc.title),
-      h('p', { class: 'small qz-key' }, h('b', {}, `Aujourd’hui : ${Q.keyLabel(key)}`), ` · main gauche : ${cyc.formulaText} · ${cyc.meter} temps`),
+      h('p', { class: 'small qz-key' }, h('b', {}, `Aujourd’hui : ${Q.keyLabel(key)}`), ` · rythme à deux mains : ${cyc.formulaText}, ${cyc.meter} temps · improvisation : ton étape`),
     );
     const det = h('details', { class: 'qz-cycle' }, h('summary', {}, 'Le cycle, en chiffres'),
       h('p', { class: 'small' }, `Jours 1 à 6 : ${Q.keyLabel(k1)} ; 7 à 12 : ${Q.keyLabel(k2)} ; ensuite les deux, en alternance. Théorie du cycle : ${cyc.theory}. Un jour compte dès une minute de travail.`),
       cycleReport(Q.snapshot()),
-      h('p', { class: 'small muted' }, 'Chaque mesure : sa première valeur dans le cycle, face à la dernière. L’échelle compte le palier et la liberté des notes ; les accords et les réflexes, ta dernière minute dans les tonalités du cycle.'));
+      h('p', { class: 'small muted' }, 'Chaque mesure : sa première valeur dans le cycle, face à la dernière. L’improvisation compte les exercices validés du parcours ; les accords et les réflexes, ta dernière minute dans les tonalités du cycle.'));
     // tes réponses à la question de la semaine, pour ce cycle
     const where = (store.get('quinze.where') || []).filter(w => w.cycle === c.n && !w.skipped && ((w.where || []).length || w.text));
     if (where.length) det.append(h('p', { class: 'small mb-0' }, h('b', {}, `Où tu as retrouvé ${cyc.notion} :`)),
@@ -221,12 +222,16 @@ export function mountQuinze(el) {
         host.replaceChildren();
         cleanup = mountBlockB(host, p, () => my === gen && alive);
       } else {
-        const [m] = await Promise.all([import('./tool-echelle.js'), ensureAbcjs()]);
+        // V12 : l'étape en cours du parcours d'improvisation, ouverte sur l'exercice à faire
+        const [Pc, m] = await Promise.all([import('./parcours.js'), import('./tool-paliers.js'), ensureAbcjs()]);
         if (my !== gen || !alive) return;
         host.replaceChildren();
-        const un1 = m.mountEchelle(host, { key: Q.echelleKey(p.cyc, p.key), onTake: (ok) => { Q.setResult('C', { ok, at: Date.now() }); Q.snapshot(); } });
-        const un2 = mountBridge(host);
-        cleanup = () => { un1?.(); un2?.(); };
+        const st = Pc.currentStage() || Pc.STAGES[Pc.STAGES.length - 1];
+        todo.textContent = `Étape ${st.n} sur ${Pc.STAGES.length} · ${st.title} : ${st.sub}. Reprends l’exercice où tu en es.`;
+        host.append(h('p', { class: 'small qz-stage' }, h('b', {}, 'Ta main gauche : '), st.lh, ' ', h('a', { href: `#/impro/${st.id}` }, 'L’étape et son modèle')));
+        const inner = h('div', { class: 'qz-paliers' });
+        host.append(inner);
+        cleanup = m.mountPaliers(inner, { lesson: st.id, steps: Pc.stageSteps(st), onTake: ok => { Q.setResult('C', { ok, at: Date.now() }); Q.snapshot(); } });
       }
     } catch (e) {
       console.error(e);
@@ -319,24 +324,4 @@ function mountBlockB(el, p, still) {
   }
   go(step);
   return () => { g++; try { un?.(); } catch (e) { /* */ } };
-}
-/* ------------------------------------------------------------------ */
-/* Bloc C : le pont avec tes morceaux (facultatif, replié)              */
-/* ------------------------------------------------------------------ */
-function mountBridge(el) {
-  const det = h('details', { class: 'more qz-bridge' }, h('summary', {}, 'Pendant ton temps libre : improvise sur ta main gauche'));
-  const body = h('div', { class: 'more-body' },
-    h('p', { class: 'small' }, 'Joue de mémoire la main gauche d’une pièce que tu connais (ton nocturne op. 55, m. 1 à 8 ; ou la romance en mi mineur), déjà automatique, et invente une autre mélodie dessus. C’est le palier 6 sans effort de main gauche.'));
-  det.append(body);
-  el.append(det);
-  let un = null;
-  det.addEventListener('toggle', async () => {
-    if (!det.open || un) return;
-    const [m] = await Promise.all([import('./tool-improv.js'), ensureAbcjs()]);
-    if (un || !det.isConnected) return;
-    const host = h('div');
-    body.append(host);
-    un = m.mountImprov(host, { presets: ['nocturne-op55', 'romance-mi'], preset: 'nocturne-op55', lh: 'moi', title: 'Improvise sur ta main gauche' }) || (() => {});
-  });
-  return () => { try { un?.(); } catch (e) { /* */ } };
 }

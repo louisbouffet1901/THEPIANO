@@ -1,6 +1,7 @@
 // « Tes 15 minutes » (V9) : la méthode du bilan du 17 novembre 2026 (claude/bilan-efficacite.md).
-// Trois blocs de 5 minutes, avant les morceaux, sur le matériel d'un cycle : mêmes tonalités, même formule de main
-// gauche, mêmes accords dans les trois blocs. Un cycle = 18 jours de pratique (environ trois semaines) ; un jour où l'on
+// Trois blocs de 5 minutes, avant les morceaux : A et B sur le matériel d'un cycle (mêmes tonalités, même formule de
+// rythme) ; C (V12) sur l'étape en cours du parcours d'improvisation, pour n'avoir qu'une main gauche à apprendre à la
+// fois dans toute l'appli. Un cycle = 18 jours de pratique (environ trois semaines) ; un jour où l'on
 // ne joue pas ne compte pas. Ce module garde l'état (cycle, jour, temps de chaque bloc, mesures du cycle) ; il ne touche
 // pas au DOM. L'interface est dans tool-quinze.js.
 import { store } from './store.js';
@@ -48,8 +49,6 @@ export function keyOfDay(cyc, idx) {
   if (idx <= 12) return cyc.keys[1];
   return cyc.keys[idx % 2 ? 0 : 1];
 }
-/** La clé de l'échelle (tool-echelle) et de l'accompagnateur pour une tonalité du cycle. */
-export const echelleKey = (cyc, k) => ({ tonic: k.pc, mode: k.mode, meter: cyc.meter, formula: cyc.formula, name: keyLabel(k) });
 
 /* ------------------------------------------------------------------ */
 /* État                                                                 */
@@ -57,7 +56,8 @@ export const echelleKey = (cyc, k) => ({ tonic: k.pc, mode: k.mode, meter: cyc.m
 // quinze.cycle : { n, days: [jours du cycle où l'on a travaillé], started }
 // quinze.today : { day, ms: { A, B, C }, logged: { A, B, C }, cur, bStep, res: { … } }
 // quinze.snaps : { [n]: { first: {…}, last: {…} } } (mesures du cycle) ; quinze.where : réponses à la question de la semaine
-// quinze.echelle : l'échelle de coordination (tool-echelle.js)
+// quinze.echelle : l'échelle de coordination de la V9 (retirée en V12 : le bloc C suit le parcours d'improvisation ;
+// les données restent)
 export function cycleState() {
   return { n: 1, days: [], started: null, ...(store.get('quinze.cycle') || {}) };
 }
@@ -146,18 +146,17 @@ export function nextCycle() {
 /* ------------------------------------------------------------------ */
 /* Les mesures du cycle : premier jour face à aujourd'hui               */
 /* ------------------------------------------------------------------ */
-const echelleId = ek => `${ek.formula}:${ek.tonic}${ek.mode}${ek.meter}`;
+/** V12 : les exercices validés du parcours d'improvisation (réussis deux jours différents ; même règle que tool-paliers.js). */
+const improValidated = () => Object.entries(store.get('improv.p') || {}).filter(([k, r]) => /^mg\d+:/.test(k) && r && r.last?.ok && (r.okDays || []).length >= 2).length;
 /** Les mesures du moment, lues dans les données des outils (sans les ouvrir). */
 export function metrics(cyc = cycleDef(cycleState().n)) {
-  const ech = store.get('quinze.echelle') || {};
-  const steps = cyc.keys.map(k => { const s = ech[echelleId(echelleKey(cyc, k))]; return s ? (s.p || 0) * 3 + (s.f || 0) : null; }).filter(x => x != null);
   const hands = { level: 5, stage: 0, ...(store.get('rhythm.hands') || {}) };
   const hist = store.get('reflexes.hist') || [];
   const names = cyc.keys.map(keyLabel);
   const lastOf = mode => { const x = hist.filter(e => e.mode === mode && names.includes(e.key)); return x.length ? x[x.length - 1] : null; };
   const acc = lastOf('accords'), ref = lastOf('reflexes');
   return {
-    ech: steps.length ? Math.max(...steps) : null,           // palier × 3 + liberté (0 à 20)
+    imp: improValidated(),                                   // V12 : exercices validés du parcours d'improvisation (bloc C)
     rhythm: hands.level * 10 + (hands.stage || 0),           // niveau × 10 + étape
     npm: acc ? acc.npm : null,                               // accords lus et joués par minute
     refMs: ref && ref.avgMs ? ref.avgMs : null,              // temps moyen d'une réponse juste (réflexes)
@@ -177,7 +176,6 @@ export function snapshot(now = Date.now()) {
   store.set('quinze.snaps', { ...all, [c.n]: { first, last: { ...m, day: dayKey(now) } } });
   return { first, last: m };
 }
-export const echText = v => (v == null ? '—' : `palier ${Math.floor(v / 3)}${v % 3 ? ` (${['une note', 'notes de l’accord', 'libre'][v % 3].toLowerCase()})` : ''}`);
 export const rhythmText = v => (v == null ? '—' : `niveau ${Math.floor(v / 10)}, étape ${(v % 10) + 1}`);
 
 /* ------------------------------------------------------------------ */

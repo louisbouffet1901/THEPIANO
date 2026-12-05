@@ -1,10 +1,11 @@
-// V11 « L'essentiel » : l'index se réduit aux leçons d'improvisation (content-impro.js, trois exercices au plus).
-// Les niveaux, les pièces et les leçons des autres domaines sont retirés ; ils restent dans l'historique du dépôt
-// (branche sauvegarde-v10.2). Chargé seulement par les pages d'improvisation et par tool-paliers.js.
+// V12 : l'index de l'improvisation. Les étapes du parcours « une main gauche à la fois » (content-parcours.js, état et
+// exercices dans parcours.js) et, à part, les leçons « Plus tard » (content-impro.js : les leçons du niveau 2 de la V11).
+// Les leçons du niveau 1 sont remplacées par le parcours ; elles restent dans l'historique du dépôt (branche
+// sauvegarde-v11.5). Chargé par les pages d'improvisation et par tool-paliers.js.
 import IMPRO from './content-impro.js';
+import STAGES from './content-parcours.js';
 
-export const IMPRO_LESSONS = IMPRO;
-/** Une leçon d'improvisation, ou null. */
-export const lessonById = id => IMPRO.find(l => l.id === id) || null;
-/** Les leçons d'un niveau ('n1', 'n2'), dans l'ordre. */
-export const lessonsOf = level => IMPRO.filter(l => l.level === level);
+/** Les leçons « Plus tard », dans l'ordre. */
+export const LATER = IMPRO;
+/** Une étape du parcours ou une leçon « Plus tard » (pour leur titre), ou null. */
+export const lessonById = id => STAGES.find(s => s.id === id) || IMPRO.find(l => l.id === id) || null;

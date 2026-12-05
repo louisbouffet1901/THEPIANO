@@ -792,7 +792,12 @@ export const LH_TOL = 0.16; // en temps : ± 130 à 190 ms aux tempos de l'éche
 export function formulaSteps(formula, beats, meter) {
   const out = [];
   if (formula === 'plaque' || formula === 'basse') out.push({ b: 0, what: formula === 'plaque' ? 'accord' : 'basse' });
-  else if (formula === 'arpege' || formula === 'alberti') {
+  else if (formula === 'basse-puis') {
+    // V12 : la basse, puis l'accord au 3e temps (à trois temps : au 3e ; à deux temps : au 2e) ; voir basseHalf (tool-improv.js)
+    const half = beats >= 4 ? 2 : Math.max(1, beats - 1);
+    out.push({ b: 0, what: 'basse' });
+    if (half < beats) out.push({ b: half, what: 'accord' });
+  } else if (formula === 'arpege' || formula === 'alberti') {
     const len = (meter || beats) % 3 === 0 ? 6 : 4;
     for (let k = 0; k < beats * 2; k++) out.push({ b: k / 2, what: formula === 'arpege' && k % len === 0 ? 'basse' : 'note' });
   } else if (formula === 'valse') for (let b = 0; b < beats; b++) out.push({ b, what: b === 0 ? 'basse' : 'accord' });

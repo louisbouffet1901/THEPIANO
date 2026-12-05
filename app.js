@@ -1,6 +1,6 @@
-// Point d'entrée (V11 « L'essentiel ») : navigation, accueil, pages, barre du haut.
-// Quatre domaines : Lecture à vue (extraits, coup d'œil), Tes 15 minutes, Improvisation (leçons de trois exercices au plus,
-// accompagnateur libre), Théorie (douze fiches). Le reste de la V10.2 (pièces, technique, interprétation, oreille, séance,
+// Point d'entrée (V11 « L'essentiel », V12 pour l'improvisation) : navigation, accueil, pages, barre du haut.
+// Domaines : Tes pièces, Technique, Lecture à vue, Tes 15 minutes, Improvisation (V12 : le parcours « une main gauche à la
+// fois » en dix étapes, les leçons « Plus tard », l'accompagnateur libre), Théorie (douze fiches). Le reste de la V10.2 (pièces, technique, interprétation, oreille, séance,
 // temps de piano, Loin du piano, parcours « Lire par formes », cartes, défis, composition…) est retiré ; il reste dans
 // l'historique du dépôt (branche sauvegarde-v10.2). Les données de progression ne sont pas touchées.
 import { h, esc, $, noteNameFr, INFORMANCE } from './util.js';
@@ -255,6 +255,7 @@ const NEWS = {
   '11.3': '<b>La technique revient</b>, en 13 fiches courtes : ce qui compte, le geste à écouter ou à voir, un ou deux exercices vérifiés au piano, et les passages de tes pièces où il sert. Depuis un passage difficile, « Technique » mène à la fiche utile.',
   '11.4': '<b>L’interprétation revient</b>, en 8 fiches courtes dans « Tes pièces » : la phrase, chanter au piano, le rubato, écouter les grands interprètes, le contraste, l’harmonie, les ornements, Debussy. Chaque passage difficile renvoie aux fiches utiles.',
   '11.5': '<b>L’oreille musicale</b>, dans « Tes pièces » : le même passage joué de deux façons (équilibre, phrasé, rubato, pédale, pianissimo). Laquelle est la plus musicale ? Puis imite-la au piano : l’appli mesure ce qui compte, et tu te réécoutes juste après le modèle.',
+  '12.0': '<b>L’improvisation, une main gauche à la fois.</b> Dix étapes, en do majeur puis en la mineur. Pendant une étape, ta main gauche ne change pas : elle commence seule, l’appli joue la mélodie, puis ta main droite s’ajoute, une difficulté à la fois. Le bloc C des 15 minutes suit ton étape. Les leçons du niveau 2 sont rangées dans « Plus tard ».',
 };
 const vnum = v => String(v || '0').split('.').reduce((a, x, i) => a + (+x || 0) / Math.pow(100, i), 0);
 function pageHome() {
@@ -295,13 +296,13 @@ function pageHome() {
   const lv = String(store.get('sight.level') || '');
   tile('lecture', `De vrais extraits, et le coup d’œil${lv ? ` · extraits ${{ '1rh': 'niveau 1, main droite', '1lh': 'niveau 1, main gauche' }[lv] || 'niveau ' + lv}` : ''}`);
   const sQ = tile('quinze', 'Rythme à deux mains, accords, improvisation à deux mains');
-  const sI = tile('impro', 'Une idée par leçon, trois exercices au plus');
+  const sI = tile('impro', 'Une main gauche à la fois, en dix étapes');
   const sT = tile('theorie', 'L’essentiel en douze fiches');
   import('./quinze.js').then(Q => { const p = Q.plan(); sQ.textContent = `Cycle ${p.c.n} · ${p.cyc.title.toLowerCase()}${p.allDone ? ' · fait aujourd’hui' : p.total > 0 ? ' · commencé aujourd’hui' : ''}`; }).catch(() => {});
-  import('./content-index.js').then(({ IMPRO_LESSONS }) => {
-    const cur = IMPRO_LESSONS.find(l => !store.isDone(l.id));
-    const sum = cur ? (store.get('improv.lessons') || {})[cur.id] : null;
-    sI.textContent = cur ? `En cours : ${cur.title}${sum && sum.total === cur.steps.length ? ` (${sum.mastered}/${sum.total})` : ''}` : 'Toutes les leçons sont faites : joue librement';
+  import('./parcours.js').then(Pc => {
+    const cur = Pc.currentStage();
+    const p = cur ? Pc.stageProgress(cur) : null;
+    sI.textContent = cur ? `Étape ${cur.n} sur ${Pc.STAGES.length} : ${cur.title.charAt(0).toLowerCase() + cur.title.slice(1)}${p.once ? ` (${p.once}/${p.total} réussis)` : ''}` : 'Les dix étapes sont faites · plus tard : le langage classique';
   }).catch(() => {});
   import('./tool-fiches.js').then(m => { sT.textContent = m.fichesLine(); }).catch(() => {});
   import('./content-tech-index.js').then(({ TECH_INDEX }) => {
@@ -534,7 +535,9 @@ const IMPRO_WORDS = [
   { t: 'Retard', d: 'une note de l’accord précédent, tenue pendant le changement d’accord, qui descend ensuite d’un degré.', re: /\bretards?\b/i },
   { t: 'Fioriture', d: 'une guirlande de notes rapides autour d’une note longue, comme chez Chopin.', re: /fioriture/i },
   { t: 'Ostinato', d: 'un petit motif répété sans changer, souvent à la main gauche.', re: /ostinato/i },
-  { t: 'Formules de main gauche', d: 'basse et accord (la basse aux temps 1 et 3), valse (basse, accord, accord), arpège (l’accord égrené), Alberti (bas, haut, milieu, haut).', re: /basse et accord|valse|arpège|alberti|vague/i },
+  { t: 'Formules de main gauche', d: 'la basse seule ; les accords plaqués ; basse puis accord (deux blanches) ; basse et accord (basse, accord, basse, accord) ; valse (basse, accord, accord) ; arpège (l’accord égrené) ; Alberti (bas, haut, milieu, haut).', re: /basse et accord|basse puis accord|plaqués|valse|arpège|alberti|vague/i },
+  { t: 'Motif', d: 'une petite idée rythmique (trois ou quatre notes) qu’on répète, déplace ou varie : c’est elle qu’on reconnaît.', re: /\bmotif/i },
+  { t: 'Sensible', d: 'la note juste sous la tonique, qui tire vers elle : si en do majeur, sol♯ en la mineur.', re: /sensible/i },
   { t: 'Marche (Monte, Fonte)', d: 'un modèle répété un degré plus haut (Monte) ou plus bas (Fonte).', re: /\bMonte\b|\bFonte\b|\bmarche\b|reprises/ },
   { t: 'Schémas (Romanesca, Prinner, Do-Ré-Mi)', d: 'des enchaînements de basse et de soprano que les compositeurs du XVIIIe siècle savaient par cœur : la Romanesca ouvre, le Prinner répond.', re: /Romanesca|Prinner|Do-Ré-Mi|Meyer|Quiescenza/ },
   { t: 'Règle de l’octave', d: 'un accord type pour chaque degré de la gamme à la basse : avec elle, on harmonise n’importe quelle basse.', re: /règle de l’octave/i },
@@ -546,41 +549,66 @@ const improStatus = l => {
   const sum = (store.get('improv.lessons') || {})[l.id];
   return sum && sum.total === l.steps.length && sum.mastered ? { done: false, text: `${sum.mastered}/${sum.total}` } : { done: false, text: '' };
 };
+/** V12 : « Nouveau : … » ou « Le point de départ : … », le début en gras. */
+const changeLine = t => { const k = t.indexOf(' : '); return k > 0 ? h('p', { class: 'stage-change' }, h('b', {}, t.slice(0, k + 2)), ' ' + t.slice(k + 3)) : h('p', { class: 'stage-change' }, t); };
+const RULES = ['Pendant une étape, ta main gauche ne change pas : même tonalité, mêmes accords, même formule.',
+  'Elle commence seule, pendant que l’appli joue la mélodie ; puis la droite s’ajoute, une difficulté à la fois.',
+  'D’une étape à l’autre, une seule chose change : la formule, un accord, ou la tonalité.'];
+
+/* V12 « Une main gauche à la fois » : le parcours en dix étapes (parcours.js), puis « Plus tard » (les leçons du niveau 2),
+   puis l'accompagnateur libre. */
 async function pageImpro() {
   const tok = navToken;
-  const { IMPRO_LESSONS } = await import('./content-index.js');
+  const [Pc, { LATER }] = await Promise.all([import('./parcours.js'), import('./content-index.js')]);
   if (!stillHere(tok)) return null;
+  const { STAGES, GROUPS } = Pc;
   const page = h('div', { class: 'page' });
   page.innerHTML = crumbs([{ label: 'Accueil', href: '#/' }, { label: 'Improvisation' }]) +
-    hubHead('impro', 'Une idée par leçon, trois exercices au plus, vérifiés au piano. Ou joue librement sur l’accompagnateur.');
-  const cur = IMPRO_LESSONS.find(l => !store.isDone(l.id));
+    hubHead('impro', 'Une main gauche à la fois : dix étapes, en do majeur puis en la mineur, vérifiées au piano.');
+  const cur = Pc.currentStage();
   if (cur) {
-    const st = improStatus(cur);
+    const p = Pc.stageProgress(cur), txt = Pc.progressText(cur);
     page.append(h('div', { class: 'card impro-top' },
-      h('div', { class: 'card-top' }, h('span', { class: 'eyebrow' }, 'Où tu en es'), h('span', { class: 'small' }, `Niveau ${cur.level.slice(1)}`)),
+      h('div', { class: 'card-top' }, h('span', { class: 'eyebrow' }, 'Où tu en es'), h('span', { class: 'small' }, `Étape ${cur.n} sur ${STAGES.length}`)),
       h('h3', {}, cur.title),
-      h('p', { class: 'small' }, st.text ? `${st.text} exercices validés.` : cur.summary),
-      h('a', { class: 'btn primary sm', href: `#/impro/${cur.id}` }, st.text ? 'Continuer' : 'Commencer')));
+      h('p', { class: 'small' }, cur.sub + (txt ? ` · ${txt}` : '')),
+      h('a', { class: 'btn primary sm', href: `#/impro/${cur.id}` }, p.tried ? 'Continuer' : 'Commencer')));
+  } else {
+    page.append(h('div', { class: 'card impro-top' }, h('span', { class: 'eyebrow' }, 'Où tu en es'), h('h3', {}, 'Les dix étapes sont faites'),
+      h('p', { class: 'small mb-0' }, 'Rejoue-les dans l’accompagnateur libre, ou passe aux leçons de « Plus tard ».')));
   }
-  page.append(h('details', { class: 'card more impro-lex mt-2' }, h('summary', {}, 'Les mots de l’improvisation'), h('div', { class: 'more-body', html: wordsList(IMPRO_WORDS) })));
-  for (const lv of ['n1', 'n2']) {
-    const ls = IMPRO_LESSONS.filter(l => l.level === lv);
-    page.append(h('div', { class: 'section-title mt-3' }, h('h2', {}, `Niveau ${lv.slice(1)}`)));
+  page.append(h('div', { class: 'card essentials mt-2', html: `<div class="ess-col"><div class="ess-title">${ICONS.star}La règle du parcours</div><ul>${RULES.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` }));
+  for (const g of GROUPS) {
+    page.append(h('div', { class: 'section-title mt-3' }, h('h2', {}, g.title)));
     const ul = h('ul', { class: 'lesson-list' });
-    ls.forEach((l, i) => {
-      const st = improStatus(l);
-      ul.append(h('li', { class: st.done ? 'done' : '' }, h('a', { href: `#/impro/${l.id}` },
-        h('span', { class: 'num' }, st.done ? '✓' : String(i + 1)),
-        h('span', { class: 't' }, h('b', {}, l.title), ' ', h('span', {}, l.summary || '')),
-        h('span', { class: 'dur' }, st.done ? '' : st.text))));
+    STAGES.filter(s => s.group === g.id).forEach(s => {
+      const p = Pc.stageProgress(s);
+      ul.append(h('li', { class: p.done ? 'done' : '' }, h('a', { href: `#/impro/${s.id}` },
+        h('span', { class: 'num' }, p.done ? '✓' : String(s.n)),
+        h('span', { class: 't' }, h('b', {}, s.title), ' ', h('span', {}, `${s.sub} · ${s.idea}`)),
+        h('span', { class: 'dur' }, p.done ? '' : p.once ? `${p.once}/${p.total}` : ''))));
     });
     page.append(ul);
   }
+  page.append(h('details', { class: 'card more impro-lex mt-3' }, h('summary', {}, 'Les mots de l’improvisation'), h('div', { class: 'more-body', html: wordsList(IMPRO_WORDS) })));
+  // V12 : les leçons du niveau 2, hors du parcours (choix de Louis : « les garder à part »)
+  page.append(h('div', { class: 'section-title mt-3' }, h('h2', {}, 'Plus tard : le langage classique')),
+    h('p', { class: 'small muted' }, 'Hors du parcours, pour quand les dix étapes seront acquises : dans ces leçons, l’harmonie et la tonalité changent d’une leçon à l’autre.'));
+  const ul = h('ul', { class: 'lesson-list later' });
+  LATER.forEach((l, i) => {
+    const st = improStatus(l);
+    ul.append(h('li', { class: st.done ? 'done' : '' }, h('a', { href: `#/impro/${l.id}` },
+      h('span', { class: 'num' }, st.done ? '✓' : String(i + 1)),
+      h('span', { class: 't' }, h('b', {}, l.title), ' ', h('span', {}, l.summary || '')),
+      h('span', { class: 'dur' }, st.done ? '' : st.text))));
+  });
+  page.append(ul);
   const free = h('details', { class: 'card more impro-free mt-3' }, h('summary', {}, 'Jouer librement sur l’accompagnateur'));
   const freeHost = h('div', { class: 'w' });
   free.append(freeHost);
   page.append(free);
   main.append(page);
+  frenchSpacing(page);
   let un = null;
   free.addEventListener('toggle', () => {
     if (!free.open || un) return;
@@ -589,17 +617,20 @@ async function pageImpro() {
   return () => { try { un?.(); } catch (e) { /* */ } };
 }
 
+/** V12 : une étape du parcours (ta main gauche, ce qui change, le modèle, les exercices), ou une leçon de « Plus tard ». */
 async function pageImproLesson(id) {
   const tok = navToken;
-  const { IMPRO_LESSONS, lessonById } = await import('./content-index.js');
+  const [Pc, { LATER }] = await Promise.all([import('./parcours.js'), import('./content-index.js')]);
   if (!stillHere(tok)) return null;
-  const l = lessonById(id);
+  const stage = Pc.stageById(id);
+  if (stage) return pageImproStage(stage, Pc, tok);
+  const l = LATER.find(x => x.id === id);
+  // les leçons du niveau 1 sont remplacées par le parcours
   if (!l) { location.replace('#/impro'); return null; }
-  const idx = IMPRO_LESSONS.indexOf(l);
-  const prev = IMPRO_LESSONS[idx - 1], next = IMPRO_LESSONS[idx + 1];
-  const k = IMPRO_LESSONS.filter(x => x.level === l.level).indexOf(l) + 1;
+  const idx = LATER.indexOf(l);
+  const prev = LATER[idx - 1], next = LATER[idx + 1];
   const page = h('div', { class: 'page' });
-  page.innerHTML = crumbs([{ label: 'Accueil', href: '#/' }, { label: 'Improvisation', href: '#/impro' }, { label: `Niveau ${l.level.slice(1)} · leçon ${k}` }]) +
+  page.innerHTML = crumbs([{ label: 'Accueil', href: '#/' }, { label: 'Improvisation', href: '#/impro' }, { label: `Plus tard · leçon ${idx + 1}` }]) +
     `<div class="page-head"><h1>${esc(l.title)}</h1>${l.summary ? `<p class="lead">${esc(l.summary)}</p>` : ''}</div>`;
   if (l.essentials.length) page.append(h('div', { class: 'card essentials', html: `<div class="ess-col"><div class="ess-title">${ICONS.star}L’essentiel</div><ul>${l.essentials.map(x => `<li>${x}</li>`).join('')}</ul></div>` }));
   const txt = [l.title, l.summary, ...l.essentials, ...l.steps.flatMap(st => [st.title, st.what, st.before, st.tip])].join(' ').replace(/<[^>]+>/g, ' ');
@@ -614,11 +645,51 @@ async function pageImproLesson(id) {
   const paint = () => { known.textContent = store.isDone(l.id) ? '✓ Leçon faite (décocher)' : 'Je la connais déjà'; };
   known.addEventListener('click', () => { store.setDone(l.id, !store.isDone(l.id)); paint(); });
   paint();
-  foot.append(known, h('a', { class: 'small', href: '#/impro' }, 'Toutes les leçons'));
+  foot.append(known, h('a', { class: 'small', href: '#/impro' }, 'Toute l’improvisation'));
   page.append(foot);
   const nav = h('div', { class: 'lesson-nav' });
   if (prev) nav.append(h('a', { href: `#/impro/${prev.id}` }, h('small', {}, '← Précédente'), prev.title));
   if (next) nav.append(h('a', { class: 'next', href: `#/impro/${next.id}` }, h('small', {}, 'Suivante →'), next.title));
+  page.append(nav);
+  main.append(page);
+  const unmount = mountWidgets(body, cfgs);
+  frenchSpacing(page);
+  return unmount;
+}
+
+async function pageImproStage(st, Pc, tok) {
+  const T = await import('./tool-improv.js');
+  if (!stillHere(tok)) return null;
+  const { STAGES } = Pc;
+  const idx = STAGES.indexOf(st);
+  const prev = STAGES[idx - 1], next = STAGES[idx + 1];
+  const page = h('div', { class: 'page' });
+  page.innerHTML = crumbs([{ label: 'Accueil', href: '#/' }, { label: 'Improvisation', href: '#/impro' }, { label: `Étape ${st.n} sur ${STAGES.length}` }]) +
+    `<div class="page-head"><h1>${esc(st.title)}</h1><p class="lead">${esc(st.sub)}</p></div>`;
+  page.append(h('div', { class: 'card stage-lh' },
+    h('div', { class: 'eyebrow' }, 'Ta main gauche, pendant toute l’étape'),
+    h('p', { class: 'stage-lh-what' }, st.lh),
+    changeLine(st.change)));
+  const steps = Pc.stageSteps(st);
+  const txt = [st.title, st.idea, st.lh, st.model.caption, ...steps.flatMap(s => [s.title, s.what])].join(' ');
+  const used = IMPRO_WORDS.filter(w => w.re.test(txt));
+  if (used.length) page.append(h('details', { class: 'more impro-lex mt-1' }, h('summary', {}, `Les mots de cette étape (${used.length})`), h('div', { class: 'more-body', html: wordsList(used) })));
+  const body = h('div', { class: 'prose mt-2' });
+  page.append(body);
+  const { W, cfgs } = makeW();
+  const abc = Pc.stageAbc(st, { IMPROV_PRESETS: T.IMPROV_PRESETS, buildTimeline: T.buildTimeline, lhPlan: T.lhPlan, basseHalf: T.basseHalf });
+  body.innerHTML = `<h2>Le modèle</h2>${W.score({ abc, title: `Le modèle : ${st.idea}`, sub: 'MG : ta main gauche seule', bpm: st.bpm, practice: false, caption: st.model.caption })}`
+    + `<h2>Les exercices</h2>${W.paliers({ lesson: st.id, steps })}`;
+  const foot = h('div', { class: 'lesson-foot' });
+  const known = h('button', { class: 'btn ghost sm', type: 'button' });
+  const paint = () => { known.textContent = store.isDone(st.id) ? '✓ Étape faite (décocher)' : 'Je la connais déjà'; };
+  known.addEventListener('click', () => { store.setDone(st.id, !store.isDone(st.id)); paint(); });
+  paint();
+  foot.append(known, h('a', { class: 'small', href: '#/impro' }, 'Toutes les étapes'));
+  page.append(foot);
+  const nav = h('div', { class: 'lesson-nav' });
+  if (prev) nav.append(h('a', { href: `#/impro/${prev.id}` }, h('small', {}, '← Étape précédente'), prev.title));
+  if (next) nav.append(h('a', { class: 'next', href: `#/impro/${next.id}` }, h('small', {}, 'Étape suivante →'), next.title));
   page.append(nav);
   main.append(page);
   const unmount = mountWidgets(body, cfgs);
