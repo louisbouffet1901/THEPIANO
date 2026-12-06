@@ -467,8 +467,10 @@ export const CHECKS = {
       }
       if (!res.length) continue;
       const bad = res.find(x => !x.ok);
-      if (!bad) return { ok: true, line: `Ton modèle revient ${reps} fois, chaque fois un degré plus ${dir < 0 ? 'bas' : 'haut'} : c’est une marche.` };
-      best = { ok: false, line: `Reprise ${bad.r} : ${bad.rs < 0.6 ? 'garde le même rythme que le modèle' : bad.cs2 < 0.6 ? 'garde le même dessin (les mêmes montées et descentes)' : `pars un degré plus ${dir < 0 ? 'bas' : 'haut'} que la reprise précédente`}.` };
+      // dir ±2 : une tierce (le Canon de Pachelbel descend de tierce en tierce : do–sol, la–mi, fa–do)
+      const stepTxt = Math.abs(dir) >= 2 ? 'une tierce' : 'un degré';
+      if (!bad) return { ok: true, line: `Ton modèle revient ${reps} fois, chaque fois ${stepTxt} plus ${dir < 0 ? 'bas' : 'haut'} : c’est une marche.` };
+      best = { ok: false, line: `Reprise ${bad.r} : ${bad.rs < 0.6 ? 'garde le même rythme que le modèle' : bad.cs2 < 0.6 ? 'garde le même dessin (les mêmes montées et descentes)' : `pars ${stepTxt} plus ${dir < 0 ? 'bas' : 'haut'} que ${bad.r > 1 ? 'la reprise précédente' : 'le modèle'}`}.` };
     }
     return best || { ok: false, line: 'Joue un modèle d’au moins deux ou trois notes, puis ses reprises.' };
   },
@@ -735,6 +737,13 @@ export const CHECKS = {
       return r >= min && per >= want * 0.7 && per <= want + 0.6
         ? { ok: true, line: `La droite avec la basse : ${pct(r)} de tes attaques sur ${m === 4 ? 'les 1er et 3e temps' : 'les temps prévus'}.` }
         : { ok: false, line: `${m === 4 ? 'Deux notes par mesure, aux 1er et 3e temps' : 'Une blanche puis une noire, aux 1er et 3e temps'} (${dec(per)} notes par mesure, ${pct(r)} bien placées).` };
+    }
+    if (v === 'blanches') {
+      // V12.2 : deux blanches par mesure, aux 1er et 3e temps (quelle que soit la main gauche)
+      const r = share(x => onPos(x, [0, 2]));
+      return r >= min && per >= 1.4 && per <= 2.6
+        ? { ok: true, line: `Deux blanches par mesure : ${pct(r)} de tes attaques aux 1er et 3e temps.` }
+        : { ok: false, line: per > 2.6 ? `Deux notes par mesure seulement (${dec(per)} cette fois), aux 1er et 3e temps : tiens chacune deux temps.` : `Deux notes par mesure, aux 1er et 3e temps (${dec(per)} par mesure, ${pct(r)} bien placées).` };
     }
     if (v === 'noires') {
       const r = share(beat);

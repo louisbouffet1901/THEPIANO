@@ -1,4 +1,5 @@
 """V12 : prises simulées au MIDI (octets bruts) sur le parcours d'improvisation, puis le bloc C des 15 minutes.
+V12.2 : le Canon de Pachelbel (étapes 1 à 4) ; l'appli complète la main gauche (accords sous la basse, basse sous les accords).
 Usage : PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers python3 outils/tests/t_impro.py [url de base]"""
 import sys, os
 from playwright.sync_api import sync_playwright
@@ -65,6 +66,9 @@ def take(pg, step_title, formula, rhythm=None, captured=False, rh=None, bpm=160,
     if ok != expect: fail(label or step_title, lines)
     return lines
 
+MODEL1 = '72 76 79:2 | 79 74 71:2 | 69 72 76:2 | 76 71 67:2 | 65 69 72:2 | 72 67 64:2 | 65 69 72 77 | 79:2 74 71'
+MODEL4 = '77:2 76:2 | 76:2 74:2 | 74:2 72:2 | 72:2 71:2 | 74:2 72:2 | 69:2 67:2 | 79:2 77:2 | 76:2 74:2'
+
 def mel(s):
     out, t = [], 0
     for bar in s.split('|'):
@@ -91,7 +95,7 @@ with sync_playwright() as p:
     take(pg, 'Des croches', 'basse-accord', rhythm=2, label='mg4 croches, main gauche juste')
     lines = take(pg, 'Des croches', 'basse-accord', rhythm=2, captured=True, expect=False, label='mg4 croches, main gauche entraînée')
     if not any('suivi la droite' in l for l in lines): fail('message « suivi la droite » absent', lines)
-    take(pg, 'Le soupir', 'basse-accord', rh=mel('65:2 64:2 | 69:2 67:2 | 72:2 71:2 | 76:2 74:2 | 65:2 64:2 | 74:2 72:2 | 72:2 71:2 | 74:2 72:2'), label='mg4 soupir (modèle)')
+    take(pg, 'Le soupir', 'basse-accord', rh=mel(MODEL4), label='mg4 soupir (modèle)')
     # l'exemple à écouter
     item = pg.locator('.palier', has=pg.locator('.es-title', has_text='Une note par temps')).first
     item.locator('.es-head').click(); pg.wait_for_timeout(400)
@@ -102,11 +106,22 @@ with sync_playwright() as p:
         stt = pg.locator('.palier.open .score-status').inner_text()
         if 'exemple' not in stt: fail('exemple : statut', stt)
         pg.wait_for_timeout(5000)
-    # Étape 1 : la basse seule, puis question et réponse (le modèle)
+    # Étape 1 : la basse du Canon (l'appli joue les accords dessous), deux blanches, puis la marche (le modèle, et une fausse)
     pg.goto(BASE + '#/impro/mg1'); pg.wait_for_timeout(1200)
     take(pg, 'Ta main gauche seule', 'basse', label='mg1 basse seule')
-    take(pg, 'Question, réponse', 'basse', rh=mel('64 64 67:2 | 67 67 72:2 | 71 71 74:2 | 67:4 | 64 64 67:2 | 67 67 72:2 | 74 74 71:2 | 72:4'), label='mg1 question-réponse (modèle)')
-    take(pg, 'Question, réponse', 'basse', rh=mel('64 64 67:2 | 67 67 72:2 | 71 71 74:2 | 72:4 | 64 64 67:2 | 67 67 72:2 | 74 74 71:2 | 67:4'), expect=False, label='mg1 question-réponse (finit sur sol)')
+    notes = pg.evaluate("document.querySelector('.palier.open .improv').__improv.appNotes")
+    st_txt = pg.locator('.palier.open .score-status').inner_text()
+    print('mg1, l’appli a joué :', len(notes), 'notes ; accords (47 à 59) :', len([m for m in notes if 47 <= m <= 59]), '|', st_txt[:120])
+    if len([m for m in notes if 47 <= m <= 59]) < 12: fail('mg1 : l’appli ne joue pas les accords sous la basse', notes[:20])
+    take(pg, 'Deux blanches', 'basse', rh=mel('76:2 72:2 | 74:2 71:2 | 72:2 69:2 | 71:2 67:2 | 69:2 65:2 | 67:2 64:2 | 69:2 65:2 | 71:2 74:2'), label='mg1 deux blanches')
+    take(pg, 'La marche', 'basse', rh=mel(MODEL1), label='mg1 marche (modèle)')
+    take(pg, 'La marche', 'basse', rh=mel('72 76 79:2 | 79 74 71:2 | 72 76 79:2 | 79 74 71:2 | 72 76 79:2 | 79 74 71:2 | 65 69 72 77 | 79:2 74 71'), expect=False, label='mg1 marche (motif rejoué au même endroit)')
+    # Étape 2 : les accords ; l'appli joue la basse dessous
+    pg.goto(BASE + '#/impro/mg2'); pg.wait_for_timeout(1200)
+    take(pg, 'Ta main gauche seule', 'plaque', label='mg2 accords plaqués')
+    notes = pg.evaluate("document.querySelector('.palier.open .improv').__improv.appNotes")
+    print('mg2, basses jouées par l’appli :', [m for m in notes if m < 47][:8])
+    if len([m for m in notes if m < 47]) < 6: fail('mg2 : l’appli ne joue pas la basse sous les accords', notes[:20])
     # Étape 3 : basse puis accord ; étape 7 : valse ; étape 9 : arpège (main gauche seule)
     pg.goto(BASE + '#/impro/mg3'); pg.wait_for_timeout(1200)
     take(pg, 'Ta main gauche seule', 'basse-puis', label='mg3 basse puis accord')
@@ -126,7 +141,7 @@ with sync_playwright() as p:
     n = pg.locator('.qz-host .palier').count()
     print('Bloc C :', todo, '|', n, 'exercices')
     if 'Étape 1 sur 10' not in todo or n != 4: fail('bloc C', todo, n)
-    take(pg, 'Le motif', 'basse', rh=mel('64 64 67:2 | 67 67 72:2 | 71 71 74:2 | 67:4 | 64 64 67:2 | 67 67 72:2 | 74 74 71:2 | 72:4'), label='bloc C : mg1 motif')
+    take(pg, 'La marche', 'basse', rh=mel(MODEL1), label='bloc C : mg1 marche')
     res = pg.evaluate("JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => /state|piano/.test(k)) || 'null'))")
     if errs: fail('erreurs JS :', errs[:3])
     ctx.close(); b.close()

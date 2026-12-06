@@ -6,7 +6,7 @@ import { APP_VERSION } from './version.js';
 
 const KEY = 'parcours-piano-v1';
 /** Version du format des données : chaque changement de format a sa migration (MIGRATIONS). */
-export const DATA_VERSION = 2;
+export const DATA_VERSION = 3;
 
 const DEFAULTS = () => ({
   version: DATA_VERSION,
@@ -49,6 +49,15 @@ const MIGRATIONS = {
     s.settings = s.settings || {};
     // la V2 ne calibrait qu'avec le piano : on reprend la valeur pour le piano, et pour l'écran en attendant une calibration
     s.settings.latencyBy = { midi: lat, touch: lat, key: 0, ...(s.settings.latencyBy || {}) };
+    return s;
+  },
+  // V12.2 : le parcours d'improvisation est refait (le Canon de Pachelbel, puis la mineur, la valse, l'arpège) : ses
+  // étapes (mg1 à mg10) repartent de zéro, exercices réussis et étapes cochées compris
+  3: s => {
+    const isPath = k => /^mg\d+$/.test(k);
+    if (s.done) for (const k of Object.keys(s.done)) if (isPath(k)) delete s.done[k];
+    if (s.improv?.p) for (const k of Object.keys(s.improv.p)) if (isPath(k.split(':')[0])) delete s.improv.p[k];
+    if (s.improv?.lessons) for (const k of Object.keys(s.improv.lessons)) if (isPath(k)) delete s.improv.lessons[k];
     return s;
   },
 };

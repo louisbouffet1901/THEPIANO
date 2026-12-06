@@ -1,4 +1,5 @@
 """V12.1 : lecture à vue — réglages (difficulté, temps d'affichage, clé, tempo) et erreur montrée, au MIDI simulé.
+V12.2 : une seule tonalité par série (réglage « Tonalité », do d'office) ; « Un extrait » : sans altération d'office.
 Usage : PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers python3 outils/tests/t_lecture.py [url de base]"""
 import sys, os, time
 from playwright.sync_api import sync_playwright
@@ -82,7 +83,20 @@ with sync_playwright() as p:
     (ok if rows == ['Difficulté', 'Clé', 'Affichage'] and n4 == 4 else fail)('intervalles : réglages', rows, n4)
     pg.locator('.gl-pick button', has_text='deux mains').click(); pg.wait_for_timeout(500)
     rows = pg.locator('.glance .lr-lab').all_inner_texts(); n3 = pg.locator('.lr-row', has=pg.locator('.lr-lab', has_text='Difficulté')).first.locator('button').count()
-    (ok if rows == ['Difficulté', 'Affichage'] and n3 == 3 else fail)('deux mains : réglages', rows, n3)
+    (ok if rows == ['Difficulté', 'Tonalité', 'Affichage'] and n3 == 3 else fail)('deux mains : réglages', rows, n3)
+    # V12.2 : une seule tonalité pour la minute (ré choisi : toutes les formes en ré)
+    pick(pg, 'Tonalité', 'Ré'); pick(pg, 'Affichage', 'Libre')
+    info = pg.locator('.glance .ns-info').inner_text()
+    pg.locator('.glance button', has_text='Commencer').click()
+    keys = []
+    for i in range(4):
+        wait_phase(pg, '__glance', 'show')
+        keys.append(pg.evaluate('window.__glance.cur.keyAbc'))
+        pg.evaluate(PLAY, [pg.evaluate('window.__glance.midis()'), 10]); pg.wait_for_timeout(1300)
+        if pg.evaluate('window.__glance.phase') == 'review': pg.locator('.glance button', has_text='Continuer').click(); pg.wait_for_timeout(300)
+    (ok if set(keys) == {'D'} and 'ré majeur' in info else fail)('deux mains en ré : armures', keys, '·', info[-60:])
+    pg.locator('.glance button', has_text='Arrêter').click(); pg.wait_for_timeout(400)
+    pick(pg, 'Tonalité', 'Do')
 
     # ---------- Lire en avance : 4 notes, 3 s, clé de fa ----------
     tab(pg, 'Lire en avance')
@@ -110,7 +124,10 @@ with sync_playwright() as p:
 
     # ---------- Chaînes : tempo, erreur, Rejouer, Suivante ----------
     tab(pg, 'Chaînes')
+    rows = pg.locator('.chaindrill .lr-lab').all_inner_texts()
+    (ok if rows == ['Tonalité', 'Tempo'] else fail)('chaînes : réglages', rows)
     pick(pg, 'Tempo', '76')
+    pick(pg, 'Tonalité', 'Sol')
     pg.locator('.chaindrill button', has_text='Commencer').click()
     pg.wait_for_function("window.__tempoReader && window.__tempoReader.active && window.__tempoReader.zeroPerf > 0", timeout=8000)
     def chain_play(wrong_at=None):
@@ -133,6 +150,22 @@ with sync_playwright() as p:
     ok('chaînes : rejouée juste')
     pg.wait_for_function("document.querySelector('.chaindrill .lr-review').hidden && window.__tempoReader && window.__tempoReader.active", timeout=8000)
     ok('chaînes : la suivante démarre')
+    k2 = pg.evaluate('window.__chain.item.key')
+    (ok if k2 == 'G' and pg.evaluate('window.__chain.idx') >= 1 else fail)(f'chaînes : la série reste en sol (élément {pg.evaluate("window.__chain.idx") + 1} : {k2})')
+    pg.locator('.chaindrill button', has_text='Arrêter').click(); pg.wait_for_timeout(400)
+
+    # ---------- Un extrait : sans altération d'office ----------
+    tab(pg, 'Un extrait')
+    pg.wait_for_selector('.sight .sight-acc', timeout=8000); pg.wait_for_timeout(800)
+    acc = pg.locator('.sight .sight-acc').input_value()
+    abc = pg.evaluate("document.querySelector('.sight .sight-score svg') ? 1 : 0")
+    hdr = pg.evaluate("""async () => { const m = await import('./tool-sight.js'); const lv = await m.loadLevel(document.querySelector('.sight .sight-level').value); return lv.length; }""")
+    info = pg.locator('.sight .sight-info').inner_text()
+    (ok if acc == 'none' and abc else fail)(f'extrait : « {acc} » d’office, {info[:60]} (niveau entier : {hdr})')
+    pg.locator('.sight .sight-acc').select_option('all'); pg.wait_for_timeout(900)
+    info2 = pg.locator('.sight .sight-info').inner_text()
+    (ok if info2 != info else fail)(f'extrait, toutes les armures : {info2[:60]}')
+    pg.locator('.sight .sight-acc').select_option('none'); pg.wait_for_timeout(500)
     if errs: fail('erreurs JS :', errs[:3])
     b.close()
 print('Tout est bon.' if not bad else f'{bad} problème(s)')

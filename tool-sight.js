@@ -56,10 +56,33 @@ export function levelState(lv) {
 }
 function saveLevel(lv, st) { store.set('sight.levels.' + lv, st); }
 
+/** Des altérations accidentelles dans la musique (dièse, bémol ou bécarre devant une note) ? Calculé une fois. */
+const accMemo = new Map();
+export function hasAccidentals(x) {
+  if (!accMemo.has(x.i)) {
+    const body = x.a.split('\n').filter(l => l && !/^[A-Za-z]:|^%/.test(l)).join(' ')
+      .replace(/"[^"]*"/g, '').replace(/![^!]*!/g, '').replace(/\[[A-Za-z]:[^\]]*\]/g, '');
+    accMemo.set(x.i, /[\^_=][A-Ga-g]/.test(body));
+  }
+  return accMemo.get(x.i);
+}
+/**
+ * V12.2 : les altérations admises (réglage de la page Lecture à vue). none : ni armure ni altération accidentelle ;
+ * key0 : armure vide (do majeur, la mineur), altérations accidentelles admises ; one : un dièse ou un bémol à l'armure
+ * au plus ; all : toutes.
+ */
+export const ACC_OPTS = [
+  ['none', 'Sans altération'],
+  ['key0', 'Armure vide (do, la mineur)'],
+  ['one', 'Une altération à l’armure au plus'],
+  ['all', 'Toutes les armures'],
+];
+const accOk = (x, acc) => (!acc || acc === 'all' ? true : acc === 'one' ? Math.abs(x.f) <= 1 : x.f === 0 && (acc !== 'none' || !hasAccidentals(x)));
 /** Filtre d'une leçon : armure minimale, mesure composée. */
 function applyFilter(items, f = {}) {
   return items.filter(x => (!f.minFifths || Math.abs(x.f) >= f.minFifths) && (!f.compound || (x.m[1] === 8 && x.m[0] % 3 === 0 && x.m[0] > 3))
     && (!f.fifths || f.fifths.includes(x.f)) // V9 : la tonalité du cycle (armure)
+    && accOk(x, f.acc) // V12.2 : les altérations admises
     && (!f.ids || f.ids.has(x.i))); // V10.2 : extraits ciblés (sauts, accords : data-sight-feat.js)
 }
 
@@ -234,7 +257,12 @@ export function mountSight(el, cfg = {}) {
   const stored = levelId(store.get('sight.level'));
   let lv = levelId(cfg.level) || levelId(cfg.preset) || (stored && choices.includes(stored) ? stored : choices[0]);
   if (!choices.includes(lv)) lv = choices[0];
-  const filter = { minFifths: cfg.minFifths || 0, compound: !!cfg.compound, fifths: cfg.fifths || null, ids: null };
+  const filter = { minFifths: cfg.minFifths || 0, compound: !!cfg.compound, fifths: cfg.fifths || null, ids: null, acc: null };
+  // V12.2 : sur la page Lecture à vue, les altérations se choisissent ; d'office, aucune (ni armure ni accidentelle)
+  const ACC_KEYS = ACC_OPTS.map(o => o[0]);
+  const accWanted = () => { const v = store.get('sight.acc'); return ACC_KEYS.includes(v) ? v : 'none'; };
+  if (cfg.featurePick) filter.acc = accWanted();
+  let accNote = '';
   // V10.2 : extraits ciblés du parcours « Lire par formes » : au moins deux sauts d'une main, ou trois accords
   const FEATURE = { sauts: f => f[0] >= 2, accords: f => f[1] >= 3 };
   let featIds = null;
@@ -251,6 +279,12 @@ export function mountSight(el, cfg = {}) {
     featSel = h('select', { class: 'sight-level sight-feat', 'aria-label': 'Quels extraits' },
       ...[['', 'Tous les extraits'], ['sauts', 'Avec des sauts'], ['accords', 'Avec des accords']].map(([v, l]) => h('option', { value: v, selected: (cfg.feature || '') === v }, l)));
     head.append(featSel);
+  }
+  let accSel = null;
+  if (cfg.featurePick) {
+    accSel = h('select', { class: 'sight-level sight-acc', 'aria-label': 'Altérations' },
+      ...ACC_OPTS.map(([v, l]) => h('option', { value: v, selected: accWanted() === v }, l)));
+    head.append(accSel);
   }
   const info = h('div', { class: 'sight-info small' });
   const scoreHost = h('div', { class: 'sight-score' });
@@ -361,6 +395,13 @@ export function mountSight(el, cfg = {}) {
     stopAll();
     // V9 : aucun extrait avec l'armure demandée à ce niveau (quatre bémols au niveau 3, par exemple) : toutes les armures
     if (filter.fifths && !applyFilter(items, filter).length) { filter.fifths = null; noKey = true; }
+    // V12.2 : aucun extrait avec si peu d'altérations à ce niveau : le réglage suivant, le plus proche
+    accNote = '';
+    if (accSel) {
+      filter.acc = accWanted();
+      for (let k = ACC_KEYS.indexOf(filter.acc); k < ACC_KEYS.length - 1 && !applyFilter(items, filter).length; k++) filter.acc = ACC_KEYS[k + 1];
+      if (filter.acc !== accWanted()) accNote = ` (Pas d’extrait « ${ACC_OPTS.find(o => o[0] === accWanted())[1].toLowerCase()} » à ce niveau : ${ACC_OPTS.find(o => o[0] === filter.acc)[1].toLowerCase()}.)`;
+    }
     const pool = applyFilter(items, filter);
     // pas deux fois de suite le même compositeur (ni la même pièce)
     const prev = item ? (sources[item.s] || {}).c : null;
@@ -380,6 +421,7 @@ export function mountSight(el, cfg = {}) {
     caption.textContent = srcText(item);
     status.textContent = r.reset ? 'Tu as lu tous les extraits de ce niveau : ils reviennent, dans un autre ordre.' : `Commence par « Préparer » : ${cfg.prepSeconds || 30} secondes pour lire avant de jouer.`;
     if (noKey) status.textContent += ' (Pas d’extrait avec cette armure à ce niveau : toutes les armures.)';
+    if (accNote) status.textContent += accNote;
     if (cfg.featurePick && cfg.feature && !filter.ids) status.textContent += ` (Pas d’extrait choisi pour ses ${cfg.feature} à ce niveau : tous les extraits.)`;
     renderInfo();
     renderHistory();
@@ -595,6 +637,7 @@ export function mountSight(el, cfg = {}) {
   });
   sel.addEventListener('change', () => switchLevel(sel.value));
   featSel?.addEventListener('change', () => { cfg.feature = featSel.value || null; store.set('sight.feature', cfg.feature); featIds = null; item = null; load(); });
+  accSel?.addEventListener('change', () => { store.set('sight.acc', accSel.value); item = null; next(); });
 
   load();
   return () => { alive = false; stopAll(); };

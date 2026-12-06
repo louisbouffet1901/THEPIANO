@@ -30,6 +30,33 @@ export function segSetting({ label, key, options, def, onChange }) {
 /** Un temps en secondes, à la française : 0,5 s, 1 s, 1,5 s. */
 export const secTxt = ms => `${String(Math.round(ms / 100) / 10).replace('.', ',')} s`;
 
+/*
+ * V12.2 : la tonalité de travail. Avant, chaque chaîne, chaque saut, chaque accord à deux mains tirait sa tonalité :
+ * l'armure changeait à chaque élément (demande de Louis, 6 décembre 2026 : « les altérations qui changent tout le
+ * temps »). Désormais une seule tonalité pour toute la série : do majeur d'office, ou celle qu'on choisit ; « Varier »
+ * en tire une au début de la série, et la garde jusqu'à la fin. Le réglage est commun aux exercices de lecture.
+ */
+export const KEY_OPTS = [
+  { v: 'C', l: 'Do', t: 'Do majeur : ni dièse ni bémol' },
+  { v: 'G', l: 'Sol', t: 'Sol majeur : un dièse (fa♯)' },
+  { v: 'F', l: 'Fa', t: 'Fa majeur : un bémol (si♭)' },
+  { v: 'D', l: 'Ré', t: 'Ré majeur : deux dièses (fa♯, do♯)' },
+  { v: 'Bb', l: 'Si♭', t: 'Si♭ majeur : deux bémols (si♭, mi♭)' },
+  { v: 'serie', l: 'Varier', t: 'Une tonalité tirée au début de chaque série, la même jusqu’à la fin' },
+];
+export const KEY_NAMES = { C: 'do majeur', G: 'sol majeur', F: 'fa majeur', D: 'ré majeur', Bb: 'si♭ majeur' };
+/** Le réglage « Tonalité » (commun aux exercices de lecture). */
+export const keySetting = onChange => segSetting({ label: 'Tonalité', key: 'ui.lect.key', def: 'C', options: KEY_OPTS, onChange });
+/** La tonalité d'une série : celle du réglage, ou (« Varier ») une tirée au hasard, autre que la précédente si possible. */
+export function seriesKey(v, rnd = Math.random) {
+  if (v !== 'serie') return KEY_NAMES[v] ? v : 'C';
+  const last = store.get('ui.lect.lastKey');
+  const pool = Object.keys(KEY_NAMES).filter(k => k !== last);
+  const k = pool[Math.floor(rnd() * pool.length)];
+  store.set('ui.lect.lastKey', k);
+  return k;
+}
+
 /* ------------------------------------------------------------------ */
 /* Écrire ce que tu as joué (ABC)                                       */
 /* ------------------------------------------------------------------ */

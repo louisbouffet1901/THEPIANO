@@ -16,7 +16,7 @@ import { lineChart } from './charts.js';
 import { Score, TempoReader } from './score.js';
 import { logActivity, logAway } from './activity.js';
 import { recordRun, stageById, stageStatus, dailyMetrics } from './readpath.js';
-import { segSetting, staffAbc, renderAbcInto, OK, BAD } from './lect-ui.js';
+import { segSetting, keySetting, seriesKey, KEY_NAMES, staffAbc, renderAbcInto, OK, BAD } from './lect-ui.js';
 
 /* ------------------------------------------------------------------ */
 /* Tonalités et notes (degrés diatoniques : do4 = 28, comme ailleurs)   */
@@ -51,11 +51,12 @@ const pickW = (pairs, rnd) => { let r = rnd() * pairs.reduce((a, p) => a + p[1],
  * Main droite (clé de sol) ou gauche (clé de fa, une octave plus bas). Huit noires, fin sur la tonique quand c'est
  * possible.
  */
-export function genPositionChain(rnd = Math.random, { hand = null } = {}) {
+export function genPositionChain(rnd = Math.random, { hand = null, key: k = null } = {}) {
   const hd = hand || (rnd() < 0.55 ? 'rh' : 'lh');
-  const key = pick(['C', 'G', 'F', 'D'], rnd);
+  const key = KEYS[k] ? k : pick(['C', 'G', 'F', 'D'], rnd);
   const K = KEYS[key];
-  const t = (hd === 'rh' ? 4 : 3) * 7 + K.l; // tonique : do4 … sol4 à droite, do3 … sol3 à gauche
+  // tonique : do4 … si♭4 à droite ; do3 … sol3 à gauche (la, si♭ : une octave plus bas, pour rester sur la portée)
+  const t = hd === 'rh' ? 28 + K.l : (K.l >= 5 ? 14 : 21) + K.l;
   const degs = [pick([0, 2, 4], rnd)];
   for (let i = 1; i < 8; i++) {
     const cur = degs[i - 1];
@@ -83,9 +84,9 @@ const RANGE = { treble: [29, 40], bass: [16, 28] };
  * Étape 4 : intervalles jusqu'à l'octave, changements de position, deux clés, armure jusqu'à deux altérations.
  * Pas de triton ; après un saut, de préférence un degré en sens inverse.
  */
-export function genMovementChain(rnd = Math.random, { clef = null } = {}) {
+export function genMovementChain(rnd = Math.random, { clef = null, key: k = null } = {}) {
   const cl = clef || (rnd() < 0.55 ? 'treble' : 'bass');
-  const key = pick(['C', 'G', 'F', 'D', 'Bb'], rnd);
+  const key = KEYS[k] ? k : pick(['C', 'G', 'F', 'D', 'Bb'], rnd);
   const K = KEYS[key];
   const [lo, hi] = RANGE[cl];
   for (let tries = 0; tries < 80; tries++) {
@@ -114,7 +115,7 @@ export function genMovementChain(rnd = Math.random, { clef = null } = {}) {
     if (span < 5 || maxStep < 3) continue; // au moins un changement de position et une quarte
     return chainItem(notes, K, key, cl, { hand: cl === 'treble' ? 'rh' : 'lh', level: 4, hint: `${cl === 'treble' ? 'Main droite, clé de sol' : 'Main gauche, clé de fa'}, ${K.name}.` });
   }
-  return genPositionChain(rnd, { hand: cl === 'treble' ? 'rh' : 'lh' });
+  return genPositionChain(rnd, { hand: cl === 'treble' ? 'rh' : 'lh', key });
 }
 function chainItem(notes, K, key, clef, extra) {
   const ab = notes.map(abcOf);
@@ -149,9 +150,9 @@ function lhChord(name, t, prev) {
  * accord) ; basse entre do2 et si2, accord entre mi3 et mi4 : des sauts de la sixte à la douzième. Main droite : une
  * note grave, puis la sixte, l'octave ou la dixième au-dessus. `landings` : les instants (en noires) des arrivées.
  */
-export function genLeaps(rnd = Math.random, { hand = null, style = null } = {}) {
+export function genLeaps(rnd = Math.random, { hand = null, style = null, key: k = null } = {}) {
   const hd = hand || (rnd() < 0.65 ? 'lh' : 'rh');
-  const key = pick(['C', 'G', 'F'], rnd);
+  const key = KEYS[k] ? k : pick(['C', 'G', 'F'], rnd);
   const K = KEYS[key];
   if (hd === 'lh') {
     const st = style || (rnd() < 0.5 ? 'basse-accord' : 'valse');
@@ -250,13 +251,13 @@ export function movesText(it) {
 /* Le widget : une série au clic                                        */
 /* ------------------------------------------------------------------ */
 const CONF = {
-  3: { kind: 'chain', n: 8, bpm: 60, gen: rnd => genPositionChain(rnd), title: 'Chaînes dans la main', sub: 'huit petites mélodies, au clic, sans regarder le clavier' },
-  4: { kind: 'chain', n: 8, bpm: 66, gen: rnd => genMovementChain(rnd), title: 'Chaînes : lire le mouvement', sub: 'huit mélodies lues par intervalles, au clic' },
-  5: { kind: 'leaps', n: 6, bpm: 66, gen: (rnd, i) => genLeaps(rnd, { hand: i < 4 ? 'lh' : 'rh' }), title: 'Sauts', sub: 'main gauche, puis main droite, au clic, sans regarder' },
-  6: { kind: 'prog', n: 6, bpm: 60, gen: rnd => genProgression(rnd), title: 'Enchaînements', sub: 'quatre accords d’une tonalité, un par temps, au clic' },
+  3: { kind: 'chain', n: 8, bpm: 60, gen: (rnd, i, key) => genPositionChain(rnd, { key }), title: 'Chaînes dans la main', sub: 'huit petites mélodies, au clic, sans regarder le clavier' },
+  4: { kind: 'chain', n: 8, bpm: 66, gen: (rnd, i, key) => genMovementChain(rnd, { key }), title: 'Chaînes : lire le mouvement', sub: 'huit mélodies lues par intervalles, au clic' },
+  5: { kind: 'leaps', n: 6, bpm: 66, gen: (rnd, i, key) => genLeaps(rnd, { hand: i < 4 ? 'lh' : 'rh', key }), title: 'Sauts', sub: 'main gauche, puis main droite, au clic, sans regarder' },
+  6: { kind: 'prog', n: 6, bpm: 60, gen: (rnd, i, key) => genProgression(rnd, { key }), title: 'Enchaînements', sub: 'quatre accords d’une tonalité, un par temps, au clic' },
 };
 export const LOOKS = ['Jamais', 'Une ou deux fois', 'Plus souvent'];
-export const BPM_OPTS = [50, 60, 66, 76, 88];
+export const BPM_OPTS = [40, 50, 60, 66, 76, 88];
 
 /**
  * V12.1 : ce que tu as joué, temps par temps, sous la partition. Chaque note jouée va au temps écrit le plus proche (à
@@ -311,8 +312,10 @@ export function mountTempoDrill(el, opts = {}) {
   const startBtn = h('button', { class: 'btn primary', type: 'button' }, `Commencer (${C.n} ${C.kind === 'chain' ? 'chaînes' : C.kind === 'prog' ? 'enchaînements' : 'séries'}, ≈ 2 min)`);
   // V12.1 : le tempo au choix (la difficulté se règle aussi par le type de chaîne, au-dessus)
   const setBpm = segSetting({ label: 'Tempo', key: `ui.lect.chain${level}.bpm`, def: C.bpm, options: BPM_OPTS.map(v => ({ v, l: `♩ = ${v}` })), onChange: () => renderIdle() });
-  const idle = h('div', { class: 'ns-idle' }, h('div', { class: 'lr-settings' }, setBpm.el), info, h('div', { class: 'btn-row' }, startBtn));
-  let bpm = setBpm.get();
+  // V12.2 : une seule tonalité pour toute la série (do majeur d'office)
+  const setKey = keySetting(() => renderIdle());
+  const idle = h('div', { class: 'ns-idle' }, h('div', { class: 'lr-settings' }, setKey.el, setBpm.el), info, h('div', { class: 'btn-row' }, startBtn));
+  let bpm = setBpm.get(), sKey = 'C';
   const renderIdle = () => {
     const st = S ? stageStatus(S.id) : null;
     const b = setBpm.get();
@@ -321,7 +324,9 @@ export function mountTempoDrill(el, opts = {}) {
       : C.kind === 'prog'
         ? `Pendant le décompte, lis l’armure, puis le premier accord en entier ; pour les suivants, ne lis que ce qui bouge. Un accord par temps (♩ = ${b}), sans t’arrêter. Après chaque enchaînement, ses degrés et ce qui a bougé s’affichent.`
         : `Pendant le décompte, repère les sauts ; puis joue au clic (♩ = ${b}). Mesure le saut, pars tôt, vise au toucher, <b>les yeux sur la partition</b>.`;
-    info.innerHTML = what + ' Après une erreur, l’appli s’arrête et te montre ce que tu as joué.' + (S && st && !st.done ? ` Critère de l’étape : ${esc(S.crit[0].text)} (${st.parts[0].have} jour${st.parts[0].have > 1 ? 's' : ''} sur ${st.parts[0].need}).` : '')
+    const kv = setKey.get();
+    const keyTxt = kv === 'serie' ? ' Une tonalité tirée au début de la série, la même jusqu’à la fin.' : ` Toute la série en ${KEY_NAMES[kv] || 'do majeur'}.`;
+    info.innerHTML = what + keyTxt + ' Après une erreur, l’appli s’arrête et te montre ce que tu as joué.' + (S && st && !st.done ? ` Critère de l’étape : ${esc(S.crit[0].text)} (${st.parts[0].have} jour${st.parts[0].have > 1 ? 's' : ''} sur ${st.parts[0].need}).` : '')
       + (midi.status !== 'ready' ? (opts.noPath ? ' Piano non branché : un clavier s’affiche à l’écran.' : ' Piano non branché : un clavier s’affiche à l’écran ; l’étape se valide au piano.') : '');
   };
 
@@ -351,7 +356,7 @@ export function mountTempoDrill(el, opts = {}) {
   const nextItem = async () => {
     if (!running) return;
     if (idx >= C.n) { askLooks(); return; }
-    const it = C.gen(Math.random, idx);
+    const it = C.gen(Math.random, idx, sKey);
     curIt = it;
     scoreHost.innerHTML = '';
     hint.textContent = it.hint;
@@ -450,6 +455,7 @@ export function mountTempoDrill(el, opts = {}) {
     try { await audio.ensure(); } catch (e) { /* */ }
     mode = midi.status === 'ready' ? 'midi' : 'screen';
     bpm = setBpm.get();
+    sKey = seriesKey(setKey.get());
     items = []; idx = 0;
     running = true;
     t0 = performance.now();
@@ -503,6 +509,6 @@ export function mountTempoDrill(el, opts = {}) {
   nextBtn.addEventListener('click', () => { revBox.hidden = true; nextItem(); });
   renderIdle();
   const offStatus = midi.on('status', () => { if (!running) renderIdle(); });
-  window.__chain = { get running() { return running; }, get idx() { return idx; }, get reader() { return reader; }, get score() { return score; } };
+  window.__chain = { get running() { return running; }, get idx() { return idx; }, get reader() { return reader; }, get score() { return score; }, get item() { return curIt; } };
   return () => { stop(); offStatus(); };
 }

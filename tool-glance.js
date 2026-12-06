@@ -16,7 +16,7 @@ import { lineChart } from './charts.js';
 import { logActivity, logAway } from './activity.js';
 import { genInterval, genChord, itemAbc, midiOf, nameOf } from './tool-readdrill.js';
 import { confKey, recordRun, startExposure, saveExposure, EXP_START, answerMode, setAnswerMode, dailyMetrics, stageById, stageStatus, MIN_ITEMS, THR, catStats, saveCatStats } from './readpath.js';
-import { segSetting, secTxt, staffAbc, voiceBody, renderAbcInto, compareKeyboard, OK, BAD } from './lect-ui.js';
+import { segSetting, keySetting, seriesKey, KEY_NAMES, secTxt, staffAbc, voiceBody, renderAbcInto, compareKeyboard, OK, BAD } from './lect-ui.js';
 
 const DURATION = 60; // secondes
 const dur = () => (typeof window !== 'undefined' && window.__glanceDuration) || DURATION; // réduite pour les tests
@@ -101,7 +101,7 @@ function chooseCat(cats, stats, lastKey, what, rnd = Math.random) {
   return cats[cats.length - 1];
 }
 export function genItem(what, conf, cat, rnd = Math.random) {
-  if (what === 'deuxmains') { const t = genTwoHands(cat, rnd); return t && { ...t, key: catKey(what, cat) }; }
+  if (what === 'deuxmains') { const t = genTwoHands(cat, rnd, conf.key); return t && { ...t, key: catKey(what, cat) }; }
   const it = what === 'intervals' ? genInterval(conf, cat, rnd) : genChord(conf, cat, rnd);
   if (!it) return null;
   return { ...it, key: catKey(what, cat), midis: it.notes.map(midiOf).sort((a, b) => a - b) };
@@ -110,11 +110,13 @@ export function genItem(what, conf, cat, rnd = Math.random) {
 /* ------------------------------------------------------------------ */
 /* Étape 8 : accords à deux portées et formules de main gauche          */
 /* ------------------------------------------------------------------ */
-// degrés diatoniques (do4 = 28) ; tonalités do, sol, fa majeur
+// degrés diatoniques (do4 = 28) ; tonalités do, sol, fa, ré, si♭ majeur
 const TK = {
   C: { l: 0, abc: 'C', name: 'do majeur', alt: [0, 0, 0, 0, 0, 0, 0] },
   G: { l: 4, abc: 'G', name: 'sol majeur', alt: [0, 0, 0, 1, 0, 0, 0] },
   F: { l: 3, abc: 'F', name: 'fa majeur', alt: [0, 0, 0, 0, 0, 0, -1] },
+  D: { l: 1, abc: 'D', name: 'ré majeur', alt: [1, 0, 0, 1, 0, 0, 0] },
+  Bb: { l: 6, abc: 'Bb', name: 'si♭ majeur', alt: [0, 0, -1, 0, 0, 0, -1] },
 };
 const ST7 = [0, 2, 4, 5, 7, 9, 11];
 const tLet = d => ((d % 7) + 7) % 7;
@@ -124,9 +126,11 @@ const tName = (d, K) => `${LETTERS[tLet(d)]}${K.alt[tLet(d)] === 1 ? '♯' : K.a
 const DEG2 = [['I', 0], ['IV', 3], ['V', 4], ['vi', 5], ['ii', 1]];
 const QUALITY = { I: 'majeur', IV: 'majeur', V: 'majeur', vi: 'mineur', ii: 'mineur' };
 /** Un accord à deux portées (basse et forme de la main droite) ou une mesure de formule de main gauche. */
-export function genTwoHands(cat, rnd = Math.random) {
-  const kk = ['C', 'G', 'F'][Math.floor(rnd() * 3)];
+export function genTwoHands(cat, rnd = Math.random, key = null) {
+  // V12.2 : la tonalité de la série (réglage « Tonalité ») ; sans elle, do, sol ou fa au hasard (comme avant)
+  const kk = TK[key] ? key : ['C', 'G', 'F'][Math.floor(rnd() * 3)];
   const K = TK[kk];
+  const fl = K.alt.includes(-1);
   const [deg, off] = DEG2[Math.floor(rnd() * DEG2.length)];
   const r = K.l + off; // fondamentale (lettre, sans octave)
   const rootName = tName(r, K);
@@ -148,7 +152,7 @@ export function genTwoHands(cat, rnd = Math.random) {
     if (bass < 16) bass += 7; // pas sous mi2
     const midis = [tMidi(bass, K), ...rh.map(d => tMidi(d, K))];
     const abc = `X:1\nL:1/4\nK:${K.abc}\n%%score {RH | LH}\nV:RH clef=treble\nV:LH clef=bass\n[V:RH] [${rh.map(tAbc).join('')}]4 |]\n[V:LH] ${tAbc(bass)}4 |]`;
-    return { kind: 'twohands', type: cat.type, judge: 'exact', flats: kk === 'F', keyAbc: K.abc, alt: K.alt, midis: midis.slice().sort((a, b) => a - b), abc, root: { l: tLet(r) }, bassL,
+    return { kind: 'twohands', type: cat.type, judge: 'exact', flats: fl, keyAbc: K.abc, alt: K.alt, midis: midis.slice().sort((a, b) => a - b), abc, root: { l: tLet(r), a: K.alt[tLet(r)] }, bassL,
       text: `${chordName}${cat.type === 'spread6' ? ', la tierce à la basse' : ''}`, render: { staffwidth: 170, scale: 1.7 } };
   }
   // formules : main gauche, accord à l'octave 3 (do3 = 21)
@@ -172,7 +176,7 @@ export function genTwoHands(cat, rnd = Math.random) {
   const midis = notes.map(d => tMidi(d, K));
   const pcs = [...new Set(midis.map(m => ((m % 12) + 12) % 12))].sort((x, y) => x - y);
   const FN = { alberti: 'basse d’Alberti', valse: 'valse', arpege: 'arpège' };
-  return { kind: 'twohands', type: cat.type, judge: 'pcs', flats: kk === 'F', keyAbc: K.abc, alt: K.alt, midis, pcs, abc, root: { l: tLet(r) }, seq: midis,
+  return { kind: 'twohands', type: cat.type, judge: 'pcs', flats: fl, keyAbc: K.abc, alt: K.alt, midis, pcs, abc, root: { l: tLet(r), a: K.alt[tLet(r)] }, seq: midis,
     text: `${FN[cat.type]} sur l’accord de ${chordName}`, render: { staffwidth: 260, scale: 1.5 } };
 }
 
@@ -391,14 +395,16 @@ export function mountGlance(el, opts = {}) {
     options: what === 'intervals' ? [{ v: 'treble', l: 'Sol' }, { v: 'bass', l: 'Fa' }, { v: 'both', l: 'Les deux' }] : [{ v: 'rh', l: 'Droite' }, { v: 'lh', l: 'Gauche' }, { v: 'both', l: 'Les deux' }],
     onChange: () => renderIdle() });
   const setShow = segSetting({ label: 'Affichage', key: `${SK}.show`, def: 'auto', options: SHOW_OPTS, onChange: () => renderIdle() });
-  const confNow = () => opts.conf || confFor(what, setLevel.get(), setClef ? setClef.get() : 'both');
+  // V12.2 : à deux mains, une seule tonalité pour la minute (do majeur d'office)
+  const setKey = !opts.conf && what === 'deuxmains' ? keySetting(() => renderIdle()) : null;
+  const confNow = (k = null) => opts.conf || { ...confFor(what, setLevel.get(), setClef ? setClef.get() : 'both'), ...(setKey ? { key: k || (setKey.get() === 'serie' ? null : setKey.get()) } : {}) };
   let conf = confNow();
 
   /* ---------- avant de commencer ---------- */
   const info = h('p', { class: 'small ns-info' });
   const modeBox = h('div', { class: 'gl-mode' });
   const startBtn = h('button', { class: 'btn primary', type: 'button' }, 'Commencer (1 minute)');
-  const settings = h('div', { class: 'lr-settings' }, ...[setLevel?.el, setClef?.el, setShow.el].filter(Boolean));
+  const settings = h('div', { class: 'lr-settings' }, ...[setLevel?.el, setClef?.el, setKey?.el, setShow.el].filter(Boolean));
   const idle = h('div', { class: 'ns-idle' }, settings, info, modeBox, h('div', { class: 'btn-row' }, startBtn));
   const input = () => (midi.status === 'ready' ? 'midi' : answerMode());
   const showTxt = v => (v === 'auto' ? `Premier affichage : <b>${secTxt(opts.fixedStart ? EXP_START : startExposure(what))}</b> ; il raccourcit quand tu réussis, s’allonge après une erreur.`
@@ -410,7 +416,8 @@ export function mountGlance(el, opts = {}) {
     const st = S ? stageStatus(S.id) : null;
     const lv = setLevel ? GLANCE_LEVELS[what][setLevel.get() - 1].d : what === 'intervals' ? 'De la seconde à l’octave, l’une après l’autre ou ensemble.' : 'Accords de trois sons et septième de dominante.';
     const where = what === 'intervals' ? { treble: ' En clé de sol.', bass: ' En clé de fa.', both: ' Dans les deux clés.' }[conf.clef] || ''
-      : what === 'chords' ? { rh: ' À la main droite (clé de sol).', lh: ' À la main gauche (clé de fa).', both: ' À une main ou à l’autre.' }[conf.hand] || '' : '';
+      : what === 'chords' ? { rh: ' À la main droite (clé de sol).', lh: ' À la main gauche (clé de fa).', both: ' À une main ou à l’autre.' }[conf.hand] || ''
+        : setKey ? (setKey.get() === 'serie' ? ' Une tonalité tirée au début, la même toute la minute.' : ` Toute la minute en ${KEY_NAMES[setKey.get()] || 'do majeur'}.`) : '';
     info.innerHTML = `${esc(lv)}${where} ${showTxt(setShow.get())} Après une erreur, l’appli s’arrête et te montre ce que tu as joué.`
       + (crit && st && !st.done ? ` Critère de l’étape : ${esc(crit.text)} (${st.parts[0].have} jour${st.parts[0].have > 1 ? 's' : ''} sur ${st.parts[0].need}).` : '');
     modeBox.innerHTML = '';
@@ -620,7 +627,7 @@ export function mountGlance(el, opts = {}) {
     if (running) return;
     try { await audio.ensure(); } catch (e) { /* le son n'est pas indispensable */ }
     mode = input();
-    conf = confNow();
+    conf = confNow(setKey ? seriesKey(setKey.get()) : null);
     show = setShow.get();
     T = show === 'auto' ? (opts.fixedStart ? EXP_START : startExposure(what)) : show === 'free' ? 0 : show;
     sPhase = 'fast';

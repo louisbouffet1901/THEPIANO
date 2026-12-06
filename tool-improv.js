@@ -281,20 +281,23 @@ export const IMPROV_PRESETS = {
   'ah-vous-min': { title: 'Ah ! vous dirai-je, maman, en do mineur', tonic: 0, mode: 'min', meter: 4, custom: AH_VOUS('min'), pattern: 'mg-basse-accord', bpm: 72,
     melody: MEL('60 60 67 67 | 68 68 67:2 | 65 65 63 63 | 62 62 60:2 | 67 67 65 65 | 63 63 62:2 | 67 67 65 65 | 63 63 62:2 | 60 60 67 67 | 68 68 67:2 | 65 65 63 63 | 62 62 60:2'),
     targets: [60, 68, 65, 62, 67, 63, 67, 63, 60, 68, 65, 62], targetName: 'L’air en mineur', targetHelp: 'L’air en do mineur : mi devient mi♭, la devient la♭. Les notes en or sont celles du premier temps.' },
-  /* ---- V12 : le parcours « une main gauche à la fois » (content-parcours.js). Trois grilles de huit mesures, toutes
-     en accords de trois sons : do majeur sur I et V, puis sur I, IV et V, et la mineur sur i, iv et V (à quatre et à
-     trois temps). La mélodie est celle que l'appli joue pendant que tu apprends ta main gauche (guide : 'melody') :
-     des notes de l'accord, en blanches, pour que la gauche entende une autre ligne sans être dérangée. ---- */
-  'pm-do-1': { title: 'Parcours (étapes 1 à 4) : do majeur, I et V', tonic: 0, mode: 'maj', meter: 4, bars: ['I', 'I', 'V', 'V', 'I', 'I', 'V', 'I'], pattern: 'mg-basse-accord', bpm: 60,
-    melody: MEL('64:2 67:2 | 72:2 67:2 | 71:2 74:2 | 67:4 | 64:2 67:2 | 72:2 76:2 | 74:2 71:2 | 72:4') },
-  'pm-do-2': { title: 'Parcours (étapes 5 et 9) : do majeur, I, IV et V', tonic: 0, mode: 'maj', meter: 4, bars: ['I', 'IV', 'I', 'V', 'I', 'IV', 'V', 'I'], pattern: 'mg-basse-accord', bpm: 60,
-    melody: MEL('64:2 67:2 | 69:2 72:2 | 67:2 64:2 | 67:4 | 64:2 67:2 | 69:2 72:2 | 74:2 71:2 | 72:4') },
-  'pm-la-2': { title: 'Parcours (étapes 6 et 10) : la mineur, i, iv et V', tonic: 9, mode: 'min', meter: 4, bars: ['i', 'iv', 'i', 'V', 'i', 'iv', 'V', 'i'], pattern: 'mg-basse-accord', bpm: 60,
-    melody: MEL('69:2 72:2 | 74:2 77:2 | 76:2 72:2 | 71:4 | 69:2 72:2 | 74:2 77:2 | 76:2 68:2 | 69:4') },
-  'pm-do-3': { title: 'Parcours (étape 7) : valse en do majeur, I, IV et V', tonic: 0, mode: 'maj', meter: 3, bars: ['I', 'IV', 'I', 'V', 'I', 'IV', 'V', 'I'], pattern: 'mg-valse', bpm: 72,
-    melody: MEL('72:2 67 | 69:2 72 | 76:2 72 | 74:3 | 72:2 67 | 69:2 77 | 74:2 71 | 72:3') },
-  'pm-la-3': { title: 'Parcours (étape 8) : valse en la mineur, i, iv et V', tonic: 9, mode: 'min', meter: 3, bars: ['i', 'iv', 'i', 'V', 'i', 'iv', 'V', 'i'], pattern: 'mg-valse', bpm: 72,
-    melody: MEL('69:2 72 | 74:2 77 | 76:2 72 | 71:3 | 69:2 72 | 74:2 77 | 76:2 68 | 69:3') },
+  /* ---- V12.2 : le parcours « une main gauche à la fois » (content-parcours.js). Trois grilles de huit mesures, en
+     accords de trois sons à l'état fondamental : le Canon de Pachelbel en do majeur (I V vi iii IV I IV V : la basse do,
+     sol, la, mi, fa, do, fa, sol), le même en la mineur (i V VI III iv i iv V), et la romance en la mineur (i VI iv V,
+     puis i VI V i : une question et une réponse) ; à quatre temps, et à trois pour la valse. La mélodie est celle que
+     l'appli joue pendant que tu apprends ta main gauche (guide : 'melody') : la ligne du Canon (mi, ré, do, si, la,
+     sol…) et sa tierce, en blanches, des notes de l'accord. Demande de Louis (6 décembre 2026) : le premier bloc, en do
+     majeur sur I et V, n'était pas intéressant. ---- */
+  'pm-canon': { title: 'Parcours : le Canon de Pachelbel en do majeur', tonic: 0, mode: 'maj', meter: 4, bars: ['I', 'V', 'vi', 'iii', 'IV', 'I', 'IV', 'V'], pattern: 'mg-basse-accord', bpm: 60,
+    melody: MEL('76:2 72:2 | 74:2 71:2 | 72:2 69:2 | 71:2 67:2 | 69:2 65:2 | 67:2 64:2 | 65 67 69 72 | 71:2 74:2') },
+  'pm-canon-la': { title: 'Parcours : le Canon en la mineur', tonic: 9, mode: 'min', meter: 4, bars: ['i', 'V', 'VI', 'III', 'iv', 'i', 'iv', 'V'], pattern: 'mg-basse-accord', bpm: 60,
+    melody: MEL('72:2 69:2 | 71:2 68:2 | 69:2 65:2 | 67:2 64:2 | 65:2 62:2 | 64:2 69:2 | 65 69 74 72 | 71 68 71 74') },
+  'pm-romance': { title: 'Parcours : la romance en la mineur (i VI iv V)', tonic: 9, mode: 'min', meter: 4, bars: ['i', 'VI', 'iv', 'V', 'i', 'VI', 'V', 'i'], pattern: 'mg-basse-accord', bpm: 60,
+    melody: MEL('76:2 72:2 | 77:2 72:2 | 74:2 77:2 | 76:2 71:2 | 76:2 72:2 | 81:2 77:2 | 76 74 71 68 | 69:4') },
+  'pm-canon-3': { title: 'Parcours : le Canon en valse (do majeur)', tonic: 0, mode: 'maj', meter: 3, bars: ['I', 'V', 'vi', 'iii', 'IV', 'I', 'IV', 'V'], pattern: 'mg-valse', bpm: 72,
+    melody: MEL('76:2 72 | 74:2 71 | 72:2 69 | 71:2 67 | 69:2 65 | 67:2 64 | 65 69 72 | 71:2 74') },
+  'pm-romance-3': { title: 'Parcours : la romance en valse (la mineur)', tonic: 9, mode: 'min', meter: 3, bars: ['i', 'VI', 'iv', 'V', 'i', 'VI', 'V', 'i'], pattern: 'mg-valse', bpm: 72,
+    melody: MEL('76:2 72 | 77:2 72 | 74:2 77 | 76:2 71 | 76:2 72 | 81:2 77 | 76 71 68 | 69:3') },
 };
 
 // Romanesca + Prinner : les huit premières mesures de la grille des schémas (accords et soprano)
@@ -444,6 +447,18 @@ export const FORMULAS = {
   arpege: { label: 'l’arpège', bass: true },
   alberti: { label: 'la basse d’Alberti', bass: false },
 };
+
+/**
+ * V12.2 : ce que l'appli ajoute, doucement, à une main gauche incomplète (parcours, étapes 1 et 2) : sous la basse seule,
+ * les accords (deux blanches par mesure, au plus près, là où ta main gauche les jouera à l'étape 2) ; sous les accords
+ * plaqués, la basse.
+ */
+export const COMPLETES = {
+  basse: ({ v, t, beats, spb, note }) => { for (let b = 0; b < beats; b += 2) v.lh.chord.forEach(m => note(m, t + b * spb, spb * Math.min(2, beats - b) * 0.95, 34)); },
+  plaque: ({ v, t, dur, note }) => note(v.lh.bass, t, dur * 0.98, 46),
+};
+/** Ce que l'appli complète, en mots (pour la ligne d'aide du widget). */
+export const COMPLETE_TEXT = { basse: 'les accords', plaque: 'la basse' };
 
 /* Motifs de main gauche : chaque motif programme les notes d'un accord (durée `dur` secondes, `beats` temps). */
 export const PATTERNS = {
@@ -707,6 +722,7 @@ export function mountImprov(el, cfg = {}) {
   let mode = step?.mode || 'libre', lhMode = step?.lh || cfg.lh || 'app', clickOn = lhMode !== 'app', rec = [], recStart = null, lastRec = null, replaying = false;
   let plan = [];          // ta main gauche : { bass, chord } pour chaque accord de la grille (V7.4)
   let demo = null;        // écoute d'un modèle : { kind: 'mg' | 'skeleton' }, sans enregistrement ni vérification
+  const appNotes = [];     // les dernières hauteurs programmées par l'appli (accès de test)
   let goldOn = step?.gold !== 'memo';   // notes en or affichées (de mémoire : cachées, sauf après un échec ou à la demande)
   let gridOn = !step?.hideGrid;         // harmoniser : les accords cachés, à trouver d'oreille
   let segs = null; // question – réponse ou imitation
@@ -799,7 +815,7 @@ export function mountImprov(el, cfg = {}) {
     gridBtn.setAttribute('aria-pressed', String(gridOn));
   };
   const handsText = () => (!gridOn ? (step?.guide === 'melody' ? ' L’appli joue l’air ; ta main gauche cherche les accords, d’oreille.' : ' Les accords sont à trouver d’oreille.')
-    : lhMode === 'basse' ? ' Ta main gauche joue l’accord (en brun), l’appli la basse.' : lhMode === 'moi' && fm() ? ` Ta main gauche : ${FORMULAS[fm()].label} (en brun).${step?.guide === 'melody' && P?.melody ? ' L’appli joue la mélodie.' : ''}` : '');
+    : lhMode === 'basse' ? ' Ta main gauche joue l’accord (en brun), l’appli la basse.' : lhMode === 'moi' && fm() ? ` Ta main gauche : ${FORMULAS[fm()].label} (en brun).${step?.guide === 'melody' && P?.melody ? ` L’appli joue la mélodie${step?.formula && COMPLETE_TEXT[fm()] ? ` et ${COMPLETE_TEXT[fm()]}` : ''}.` : step?.formula && COMPLETE_TEXT[fm()] ? ` L’appli joue ${COMPLETE_TEXT[fm()]}, doucement.` : ''}` : '');
   const statusIdle = () => !timeline ? '' : mode === 'qr' ? `${timeline.length} accords · question – réponse : écoute, puis réponds à la main droite (au-dessus du do3).`
     : mode === 'echo' ? 'Imitation : écoute la phrase, chante-la, puis rejoue-la à la main droite.'
       : mode === 'squelette' ? squeletteHelp()
@@ -967,7 +983,7 @@ export function mountImprov(el, cfg = {}) {
       v.lh = plan[idx % timeline.length];
       const t = nextTime;
       const dur = ch.beats * spb;
-      const note = (m, at, d, vel = 52) => { const vo = audio.noteOn(m, vel, at, { owner: 'improv' }); if (vo) audio.noteOff(vo, at + d); };
+      const note = (m, at, d, vel = 52) => { appNotes.push(m); if (appNotes.length > 400) appNotes.shift(); const vo = audio.noteOn(m, vel, at, { owner: 'improv' }); if (vo) audio.noteOff(vo, at + d); };
       // la main gauche : l'appli joue tout (sa formule, ou la tienne dans les exercices à deux mains), la basse seule, ou rien
       const lhNow = demo ? 'app' : lhMode;
       const f = fm();
@@ -978,6 +994,9 @@ export function mountImprov(el, cfg = {}) {
       } else if (lhNow === 'basse' && !ch.silent) {
         (PATTERNS['mg-' + (f || defaultFormula(P.meter))] || PATTERNS['mg-basse-accord'])({ v, t, dur, beats: ch.beats, spb, note, meter: P.meter, part: 'bass' });
       }
+      // V12.2 : dans le parcours, l'appli complète doucement ta main gauche : les accords quand tu joues la basse seule,
+      // la basse quand tu plaques les accords. Toute l'harmonie s'entend dès la première étape (et dans l'exemple).
+      if (step?.formula && !ch.silent && (lhNow === 'moi' || demo?.kind === 'example') && COMPLETES[f]) COMPLETES[f]({ v, t, dur, beats: ch.beats, spb, note });
       // la mélodie jouée par l'appli (harmoniser : tu joues les accords dessous), ou le squelette à chanter
       const at0 = ch.at;
       if (P.melody && (step?.guide === 'melody' && !demo || demo?.kind === 'melody')) {
@@ -1349,6 +1368,6 @@ export function mountImprov(el, cfg = {}) {
   load();
   // accès de test (automatisation) : début de la grille et durée d'un temps
   frame.__improv = { get perf0() { return perf0; }, get beatMs() { return beatMs; }, get playing() { return playing; }, get timeline() { return timeline; }, get segs() { return segs; },
-    get plan() { return plan; }, get lhMode() { return lhMode; }, get goldOn() { return goldOn; }, get gridOn() { return gridOn; }, get demo() { return demo; }, get melody() { return P?.melody || null; } };
+    get plan() { return plan; }, get lhMode() { return lhMode; }, get goldOn() { return goldOn; }, get gridOn() { return gridOn; }, get demo() { return demo; }, get melody() { return P?.melody || null; }, get appNotes() { return appNotes.slice(); } };
   return () => stop();
 }

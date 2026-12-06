@@ -1,5 +1,5 @@
 """V12 : passage de la version en ligne (11.5) à la 12.0 avec le service worker : bandeau « Recharger », données
-gardées, copie d'avant mise à jour, puis hors connexion.
+gardées, copie d'avant mise à jour, puis hors connexion. V12.2 : le parcours d'improvisation (mg1 à mg10) repart de zéro.
 Usage : PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers python3 outils/tests/t_upgrade.py <dossier servi> <ancien> <nouveau> [url]
 (le dossier servi reçoit d'abord l'ancienne version, puis la nouvelle)"""
 import sys, subprocess, json, time, os
@@ -39,8 +39,10 @@ with sync_playwright() as p:
     # de la progression dans l'ancienne version : une leçon du niveau 2 (gardée), une du niveau 1 (remplacée), les 15 minutes
     pg.evaluate("""import('./store.js').then(m => {
       m.store.set('improv.p', { 'n2-im-cadences:soprano-do': { n: 2, okDays: ['Mon Nov 30 2026', 'Tue Dec 01 2026'], keys: [], last: { at: 1, ok: true, sc: 1 } },
-                                'n1-im-lancer:motif': { n: 1, okDays: ['Tue Dec 01 2026'], keys: [], last: { at: 1, ok: true, sc: 1 } } });
+                                'n1-im-lancer:motif': { n: 1, okDays: ['Tue Dec 01 2026'], keys: [], last: { at: 1, ok: true, sc: 1 } },
+                                'mg1:mg': { n: 1, okDays: ['Sat Dec 05 2026'], keys: [], last: { at: 1, ok: true, sc: 1 } } });
       m.store.setDone('n2-im-octave', true);
+      m.store.setDone('mg1', true); m.store.setDone('mg2', true);
       m.store.set('quinze.cycle', { n: 2, days: ['2026-12-01'], started: 1 });
     })""")
     pg.wait_for_timeout(300)
@@ -56,8 +58,11 @@ with sync_playwright() as p:
     import re as _re
     want = _re.search(r"APP_VERSION = '([^']+)'", open(os.path.join(NEW, 'version.js'), encoding='utf-8').read()).group(1)
     if v1 != want: fail('version après mise à jour', v1, 'au lieu de', want)
-    data = pg.evaluate("import('./store.js').then(m => ({ p: m.store.get('improv.p'), octave: m.store.isDone('n2-im-octave'), cycle: m.store.get('quinze.cycle') }))")
+    data = pg.evaluate("import('./store.js').then(m => ({ p: m.store.get('improv.p'), octave: m.store.isDone('n2-im-octave'), cycle: m.store.get('quinze.cycle'), mg1: m.store.isDone('mg1'), mg2: m.store.isDone('mg2') }))")
     if 'n2-im-cadences:soprano-do' not in (data['p'] or {}) or not data['octave'] or (data['cycle'] or {}).get('n') != 2: fail('données perdues', data)
+    # V12.2 : le parcours refait repart de l'étape 1 (données version 3)
+    if 'mg1:mg' in (data['p'] or {}) or data['mg1'] or data['mg2']: fail('le parcours d’improvisation n’est pas remis à zéro', data)
+    else: print('parcours d’improvisation remis à zéro ; le reste est gardé')
     snap = pg.evaluate("localStorage.getItem('parcours-piano-v1:avant-maj')")
     if not snap: fail('pas de copie d’avant mise à jour')
     else: print('copie d’avant mise à jour :', json.loads(snap).get('from'), '→', json.loads(snap).get('to'))

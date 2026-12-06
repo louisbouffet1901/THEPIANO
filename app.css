@@ -2197,7 +2197,8 @@ h3.lesson-group { font-size: 14px; font-weight: 650; color: var(--text-2); margi
 .es-why-d > summary { font-size: 13.5px; }
 .impro-free > summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
 .impro-free[open] > summary { margin-bottom: 10px; }
-.sight-feat { margin-left: 8px; }
+.sight-feat, .sight-acc { margin-left: 8px; }
+.sight .sight-acc { margin-left: 0; }
 @media (max-width: 720px) {
   .home-tiles { grid-template-columns: 1fr; }
   .home-tiles .dom-tile { flex-direction: row; align-items: center; }

@@ -255,6 +255,7 @@ const NEWS = {
   '11.3': '<b>La technique revient</b>, en 13 fiches courtes : ce qui compte, le geste à écouter ou à voir, un ou deux exercices vérifiés au piano, et les passages de tes pièces où il sert. Depuis un passage difficile, « Technique » mène à la fiche utile.',
   '11.4': '<b>L’interprétation revient</b>, en 8 fiches courtes dans « Tes pièces » : la phrase, chanter au piano, le rubato, écouter les grands interprètes, le contraste, l’harmonie, les ornements, Debussy. Chaque passage difficile renvoie aux fiches utiles.',
   '11.5': '<b>L’oreille musicale</b>, dans « Tes pièces » : le même passage joué de deux façons (équilibre, phrasé, rubato, pédale, pianissimo). Laquelle est la plus musicale ? Puis imite-la au piano : l’appli mesure ce qui compte, et tu te réécoutes juste après le modèle.',
+  '12.2': '<b>Improvisation : le Canon de Pachelbel.</b> Le premier bloc est refait : ta main gauche apprend la basse, puis les accords du Canon, et l’appli complète ce qui manque (les accords sous ta basse, la basse sous tes accords). Viennent ensuite la mineur et la romance, la valse, l’arpège. Le parcours repart de l’étape 1. <b>Lecture :</b> une seule tonalité par série (do majeur d’office, ou celle que tu choisis), et des extraits sans altération d’office.',
   '12.1': '<b>Lecture à vue :</b> règle la difficulté et le temps d’affichage du coup d’œil (Auto, ou 0,5 à 3 s, ou libre), la longueur, l’affichage et la clé de « Lire en avance », le tempo des chaînes et des sauts. Après une erreur, l’exercice s’arrête et te montre ce que tu as joué (en rouge sous la forme écrite, et sur un clavier) : rejoue juste pour continuer.',
   '12.0': '<b>L’improvisation, une main gauche à la fois.</b> Dix étapes, en do majeur puis en la mineur. Pendant une étape, ta main gauche ne change pas : elle commence seule, l’appli joue la mélodie, puis ta main droite s’ajoute, une difficulté à la fois. Le bloc C des 15 minutes suit ton étape. Les leçons du niveau 2 sont rangées dans « Plus tard ».',
 };
@@ -539,7 +540,7 @@ const IMPRO_WORDS = [
   { t: 'Formules de main gauche', d: 'la basse seule ; les accords plaqués ; basse puis accord (deux blanches) ; basse et accord (basse, accord, basse, accord) ; valse (basse, accord, accord) ; arpège (l’accord égrené) ; Alberti (bas, haut, milieu, haut).', re: /basse et accord|basse puis accord|plaqués|valse|arpège|alberti|vague/i },
   { t: 'Motif', d: 'une petite idée rythmique (trois ou quatre notes) qu’on répète, déplace ou varie : c’est elle qu’on reconnaît.', re: /\bmotif/i },
   { t: 'Sensible', d: 'la note juste sous la tonique, qui tire vers elle : si en do majeur, sol♯ en la mineur.', re: /sensible/i },
-  { t: 'Marche (Monte, Fonte)', d: 'un modèle répété un degré plus haut (Monte) ou plus bas (Fonte).', re: /\bMonte\b|\bFonte\b|\bmarche\b|reprises/ },
+  { t: 'Marche (Monte, Fonte)', d: 'un modèle répété plus haut ou plus bas : d’un degré (Monte, Fonte), ou d’une tierce, comme la grille du Canon (do – sol, puis la – mi, puis fa – do).', re: /\bMonte\b|\bFonte\b|\b[Ll]a marche\b|marche en|reprises/ },
   { t: 'Schémas (Romanesca, Prinner, Do-Ré-Mi)', d: 'des enchaînements de basse et de soprano que les compositeurs du XVIIIe siècle savaient par cœur : la Romanesca ouvre, le Prinner répond.', re: /Romanesca|Prinner|Do-Ré-Mi|Meyer|Quiescenza/ },
   { t: 'Règle de l’octave', d: 'un accord type pour chaque degré de la gamme à la basse : avec elle, on harmonise n’importe quelle basse.', re: /règle de l’octave/i },
   { t: 'Période', d: 'une phrase qui pose une question (elle finit en suspens), puis une phrase qui répond (elle conclut sur la tonique).', re: /période/i },
@@ -553,8 +554,8 @@ const improStatus = l => {
 /** V12 : « Nouveau : … » ou « Le point de départ : … », le début en gras. */
 const changeLine = t => { const k = t.indexOf(' : '); return k > 0 ? h('p', { class: 'stage-change' }, h('b', {}, t.slice(0, k + 2)), ' ' + t.slice(k + 3)) : h('p', { class: 'stage-change' }, t); };
 const RULES = ['Pendant une étape, ta main gauche ne change pas : même tonalité, mêmes accords, même formule.',
-  'Elle commence seule, pendant que l’appli joue la mélodie ; puis la droite s’ajoute, une difficulté à la fois.',
-  'D’une étape à l’autre, une seule chose change : la formule, un accord, ou la tonalité.'];
+  'Elle commence seule, pendant que l’appli joue la mélodie (et, aux étapes 1 et 2, ce qui manque à ta main gauche) ; puis la droite s’ajoute, une difficulté à la fois.',
+  'D’une étape à l’autre, une seule chose change : la formule, la grille, ou la tonalité.'];
 
 /* V12 « Une main gauche à la fois » : le parcours en dix étapes (parcours.js), puis « Plus tard » (les leçons du niveau 2),
    puis l'accompagnateur libre. */
@@ -565,7 +566,7 @@ async function pageImpro() {
   const { STAGES, GROUPS } = Pc;
   const page = h('div', { class: 'page' });
   page.innerHTML = crumbs([{ label: 'Accueil', href: '#/' }, { label: 'Improvisation' }]) +
-    hubHead('impro', 'Une main gauche à la fois : dix étapes, en do majeur puis en la mineur, vérifiées au piano.');
+    hubHead('impro', 'Une main gauche à la fois : dix étapes, du Canon de Pachelbel à la romance, vérifiées au piano.');
   const cur = Pc.currentStage();
   if (cur) {
     const p = Pc.stageProgress(cur), txt = Pc.progressText(cur);
