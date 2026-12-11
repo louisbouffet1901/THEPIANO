@@ -60,9 +60,12 @@ with sync_playwright() as p:
     if v1 != want: fail('version après mise à jour', v1, 'au lieu de', want)
     data = pg.evaluate("import('./store.js').then(m => ({ p: m.store.get('improv.p'), octave: m.store.isDone('n2-im-octave'), cycle: m.store.get('quinze.cycle'), mg1: m.store.isDone('mg1'), mg2: m.store.isDone('mg2') }))")
     if 'n2-im-cadences:soprano-do' not in (data['p'] or {}) or not data['octave'] or (data['cycle'] or {}).get('n') != 2: fail('données perdues', data)
-    # V12.2 : le parcours refait repart de l'étape 1 (données version 3)
-    if 'mg1:mg' in (data['p'] or {}) or data['mg1'] or data['mg2']: fail('le parcours d’improvisation n’est pas remis à zéro', data)
-    else: print('parcours d’improvisation remis à zéro ; le reste est gardé')
+    # V12.2 : le parcours refait repart de l'étape 1 (données version 3) ; depuis la 12.2, il est gardé
+    old_v = _re.search(r"APP_VERSION = '([^']+)'", open(os.path.join(OLD, 'version.js'), encoding='utf-8').read()).group(1)
+    reset_expected = tuple(int(x) for x in old_v.split('.')) < (12, 2)
+    was_reset = 'mg1:mg' not in (data['p'] or {}) and not data['mg1'] and not data['mg2']
+    if reset_expected != was_reset: fail('parcours d’improvisation', 'remis à zéro' if was_reset else 'gardé', 'en passant de', old_v, data)
+    else: print('parcours d’improvisation', 'remis à zéro' if was_reset else 'gardé', '; le reste est gardé')
     snap = pg.evaluate("localStorage.getItem('parcours-piano-v1:avant-maj')")
     if not snap: fail('pas de copie d’avant mise à jour')
     else: print('copie d’avant mise à jour :', json.loads(snap).get('from'), '→', json.loads(snap).get('to'))

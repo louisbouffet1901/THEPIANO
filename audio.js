@@ -48,6 +48,8 @@ function createContext() {
   if (ctx) return ctx;
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return null;
+  // V13 : sur iPhone, le son passe même quand le bouton silencieux est activé (Safari 17 : navigator.audioSession)
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* */ }
   ctx = new AC({ latencyHint: 'interactive' });
   buildGraph(ctx);
   return ctx;

@@ -14,6 +14,7 @@ import { midi } from './midi.js';
 import { store } from './store.js';
 import { inputLatency } from './latency.js';
 import { scheduleCountIn, countInPosition, countInBeats, LEAD } from './countin.js';
+import { isPhone } from './device.js';
 
 /* ------------------------------------------------------------------ */
 /* Cellules rythmiques (en doubles croches ; « r » = silence)           */
@@ -637,7 +638,7 @@ function evaluate(run) {
 /** Conseil ciblé d'après les erreurs de la passe. */
 function advice(res, score, helpOn) {
   if (!res.total) return '';
-  if (res.miss === res.total) return 'Je n’ai reçu aucune frappe : tape sur une touche du piano, sur la zone, ou sur la barre d’espace, dès « À toi ».';
+  if (res.miss === res.total) return isPhone() ? 'Je n’ai reçu aucune frappe : tape sur la zone de l’écran dès « À toi ».' : 'Je n’ai reçu aucune frappe : tape sur une touche du piano, sur la zone, ou sur la barre d’espace, dès « À toi ».';
   const parts = [];
   if (Math.abs(res.bias) > 45 && res.items.filter(i => i.dt != null && Math.sign(i.dt) === Math.sign(res.bias)).length > 0.7 * (res.total - res.miss)) {
     parts.push(res.bias < 0 ? `Tu anticipes presque toutes les notes (${Math.round(-res.bias)} ms en moyenne) : laisse les notes longues durer jusqu’au bout.` : `Tes frappes arrivent régulièrement après le clic (${Math.round(res.bias)} ms) : si le rythme te semblait juste, calibre l’entrée (Réglage du décalage, en bas de page).`);
@@ -726,8 +727,9 @@ export function mountRhythm(el, cfg = {}) {
       p.addEventListener('pointerdown', e => { e.preventDefault(); if (run) run.tap((e.timeStamp > 0 ? e.timeStamp : performance.now()) - inputLatency('touch'), hand); });
       return p;
     };
-    if (two) pads.append(mk('lh', 'Main gauche (ou touche grave / F)'), mk('rh', 'Main droite (ou touche aiguë / J)'));
-    else pads.append(mk('rh', 'Taper ici — ou une touche du piano, ou la barre d’espace'));
+    // V13 : au téléphone, les zones seulement (deux pouces pour les deux mains)
+    if (two) pads.append(mk('lh', isPhone() ? 'Main gauche' : 'Main gauche (ou touche grave / F)'), mk('rh', isPhone() ? 'Main droite' : 'Main droite (ou touche aiguë / J)'));
+    else pads.append(mk('rh', isPhone() ? 'Tape ici' : 'Taper ici — ou une touche du piano, ou la barre d’espace'));
   };
   const flash = hand => { const p = pads.querySelector(`[data-hand="${pads.children.length > 1 ? hand : 'rh'}"]`); if (p) { p.classList.add('hit'); setTimeout(() => p.classList.remove('hit'), 90); } };
 
@@ -916,7 +918,7 @@ export function mountCalibration(el, { onDone } = {}) {
   const box = h('div', { class: 'calib' });
   const info = h('p', { class: 'small mb-0' });
   const by = () => store.get('settings.latencyBy') || {};
-  const label = () => `Décalages mesurés : piano ${by().midi ?? 0} ms · écran ${by().touch ?? 0} ms · clavier ${by().key ?? 0} ms.`;
+  const label = () => (isPhone() ? `Décalage mesuré de l’écran : ${by().touch ?? 0} ms.` : `Décalages mesurés : piano ${by().midi ?? 0} ms · écran ${by().touch ?? 0} ms · clavier ${by().key ?? 0} ms.`);
   const cur = h('p', { class: 'small mt-0' }, label());
   const pad = h('button', { class: 'tap-pad', type: 'button', hidden: true }, 'Tape ici avec chaque clic');
   const mk = (src, txt) => {
@@ -949,7 +951,7 @@ export function mountCalibration(el, { onDone } = {}) {
       onDone?.(src, med);
     }, 600 + n * beat * 1000 + 700);
   };
-  box.append(cur, h('div', { class: 'btn-row' }, mk('midi', 'Calibrer le piano'), mk('touch', 'Calibrer l’écran'), mk('key', 'Calibrer le clavier')), pad, info);
+  box.append(cur, h('div', { class: 'btn-row' }, ...(isPhone() ? [mk('touch', 'Calibrer l’écran')] : [mk('midi', 'Calibrer le piano'), mk('touch', 'Calibrer l’écran'), mk('key', 'Calibrer le clavier')])), pad, info);
   el.append(box);
   return () => {};
 }
@@ -1082,7 +1084,7 @@ export function mountRhythmPage(el) {
     pane.append(host);
     if (id === 'read') {
       cleanup.push(mountRhythm(host, { level: current, title: `Niveau ${current} : lire puis taper`, onResult }));
-      pane.append(h('p', { class: 'small' }, 'Tape sur une touche du piano (le plus précis), sur la zone à l’écran ou sur la barre d’espace. Quand un rythme résiste : « Temps et contretemps » affiche la grille des temps, les syllabes à dire sous chaque note et, après la passe, l’endroit exact de chaque frappe ; « Subdivisions audibles » fait entendre les « et ». « Écouter d’abord » transforme l’exercice en écho : utile pour entendre un rythme nouveau, mais la lecture reste l’objectif.'));
+      pane.append(h('p', { class: 'small' }, (isPhone() ? 'Tape sur la zone de l’écran, avec un doigt.' : 'Tape sur une touche du piano (le plus précis), sur la zone à l’écran ou sur la barre d’espace.') + ' Quand un rythme résiste : « Temps et contretemps » affiche la grille des temps, les syllabes à dire sous chaque note et, après la passe, l’endroit exact de chaque frappe ; « Subdivisions audibles » fait entendre les « et ». « Écouter d’abord » transforme l’exercice en écho : utile pour entendre un rythme nouveau, mais la lecture reste l’objectif.'));
     } else if (id === 'dict') {
       cleanup.push(mountDictation(host, { level: Math.min(current, 9), title: `Dictée — niveau ${Math.min(current, 9)}` }));
     } else if (id === 'pieces') {
@@ -1100,10 +1102,10 @@ export function mountRhythmPage(el) {
         return c;
       };
       const one = PIECE_RHYTHMS.filter(it => it.hand !== 'both'), two = PIECE_RHYTHMS.filter(it => it.hand === 'both');
-      host.append(h('p', { class: 'small mt-0' }, 'Tape le rythme d’une seule main sur une touche : les hauteurs ne comptent pas. Les petites notes et les trilles ne se tapent pas.'),
+      host.append(h('p', { class: 'small mt-0' }, (isPhone() ? 'Tape le rythme d’une seule main sur la zone de l’écran.' : 'Tape le rythme d’une seule main sur une touche : les hauteurs ne comptent pas.') + ' Les petites notes et les trilles ne se tapent pas.'),
         h('div', { class: 'grid cols-2' }, ...one.map(cardOf)),
         h('h3', { class: 'mt-2' }, 'Niveau 14 : tes pièces, à deux mains'),
-        h('p', { class: 'small mt-0' }, 'Le vrai rythme de la main gauche sur une touche grave, celui de la droite sur une touche aiguë (ou les deux zones de l’écran). L’appli juge chaque main à part, et voit si ta gauche se laisse entraîner par la droite. Commence lentement.'),
+        h('p', { class: 'small mt-0' }, (isPhone() ? 'Le vrai rythme de la main gauche sur la zone de gauche, celui de la droite sur la zone de droite (un pouce chacun).' : 'Le vrai rythme de la main gauche sur une touche grave, celui de la droite sur une touche aiguë (ou les deux zones de l’écran).') + ' L’appli juge chaque main à part, et voit si ta gauche se laisse entraîner par la droite. Commence lentement.'),
         h('div', { class: 'grid cols-2' }, ...two.map(cardOf)), exHost);
     } else if (id === 'cells') {
       import('./tool-defis.js').then(m => {
@@ -1125,7 +1127,7 @@ export function mountRhythmPage(el) {
   }
   // Réglage du décalage (repliable)
   const det = h('details', { class: 'card mt-3' }, h('summary', {}, h('b', {}, 'Réglage du décalage (latence)')));
-  det.append(h('p', { class: 'small' }, 'Chaque entrée a son propre retard : piano en Bluetooth, écran tactile, clavier. Si tes frappes sont jugées en retard alors que tu es en rythme, calibre l’entrée que tu utilises.'));
+  det.append(h('p', { class: 'small' }, (isPhone() ? 'L’écran tactile a un petit retard.' : 'Chaque entrée a son propre retard : piano en Bluetooth, écran tactile, clavier.') + ' Si tes frappes sont jugées en retard alors que tu es en rythme, calibre l’entrée que tu utilises.'));
   mountCalibration(det);
   el.append(det);
 

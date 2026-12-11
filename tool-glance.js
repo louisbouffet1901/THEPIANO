@@ -16,7 +16,8 @@ import { lineChart } from './charts.js';
 import { logActivity, logAway } from './activity.js';
 import { genInterval, genChord, itemAbc, midiOf, nameOf } from './tool-readdrill.js';
 import { confKey, recordRun, startExposure, saveExposure, EXP_START, answerMode, setAnswerMode, dailyMetrics, stageById, stageStatus, MIN_ITEMS, THR, catStats, saveCatStats } from './readpath.js';
-import { segSetting, keySetting, seriesKey, KEY_NAMES, secTxt, staffAbc, voiceBody, renderAbcInto, compareKeyboard, OK, BAD } from './lect-ui.js';
+import { segSetting, keySetting, seriesKey, KEY_NAMES, secTxt, staffAbc, voiceBody, renderAbcInto, compareKeyboard, screenKeyboard, phoneFocus, OK, BAD } from './lect-ui.js';
+import { isPhone } from './device.js';
 
 const DURATION = 60; // secondes
 const dur = () => (typeof window !== 'undefined' && window.__glanceDuration) || DURATION; // réduite pour les tests
@@ -423,13 +424,16 @@ export function mountGlance(el, opts = {}) {
     modeBox.innerHTML = '';
     if (midi.status === 'ready') { modeBox.append(h('p', { class: 'small muted' }, 'Piano branché : joue chaque forme, toutes ses notes, à la bonne octave.')); return; }
     const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Façon de répondre' });
-    for (const [v, l] of [['buttons', what === 'intervals' ? 'Boutons (la taille)' : 'Boutons (la fondamentale)'], ['screen', 'Clavier à l’écran']]) {
+    const phone = isPhone();
+    const choices = [['buttons', what === 'intervals' ? 'Boutons (la taille)' : 'Boutons (la fondamentale)'], ['screen', 'Clavier à l’écran']];
+    for (const [v, l] of phone ? choices.reverse() : choices) {
       const b = h('button', { type: 'button', class: input() === v ? 'on' : '' }, l);
       b.addEventListener('click', () => { setAnswerMode(v); renderIdle(); });
       seg.append(b);
     }
-    modeBox.append(h('label', { class: 'field inline' }, 'Sans piano', seg),
-      h('p', { class: 'small muted' }, opts.noPath ? 'Sans piano, ça entraîne l’œil ; au piano, la main apprend la forme en même temps.' : 'Sans piano, ça entraîne l’œil ; l’étape se valide au piano.'));
+    // V13 : au téléphone, le clavier d'abord : trouver les touches entraîne la lecture comme au piano
+    modeBox.append(h('label', { class: 'field inline' }, phone ? 'Réponse' : 'Sans piano', seg),
+      h('p', { class: 'small muted' }, phone ? 'Au clavier, tu trouves les touches à la bonne octave, comme au piano ; aux boutons, tu nommes seulement.' : opts.noPath ? 'Sans piano, ça entraîne l’œil ; au piano, la main apprend la forme en même temps.' : 'Sans piano, ça entraîne l’œil ; l’étape se valide au piano.'));
   };
 
   /* ---------- pendant la minute ---------- */
@@ -620,8 +624,9 @@ export function mountGlance(el, opts = {}) {
       return;
     }
     const lh = conf.clef === 'bass' || conf.hand === 'lh', both = conf.clef === 'both' || conf.hand === 'both' || what === 'deuxmains';
-    const [lo, hi] = lh ? [40, 62] : both ? [40, 84] : [59, 84];
-    inputHost.append(h('div', { class: 'quiz-kbd' }, keyboard({ from: lo, to: hi, interactive: true, names: 'c', height: 96, onDown: (m, v) => midi.virtualOn(m, v), onUp: m => midi.virtualOff(m) })));
+    // V13 : au téléphone, juste le registre des formes (do3–la4 en clé de sol, mi1–do3 en clé de fa ; deux claviers pour les deux portées)
+    const [lo, hi] = isPhone() ? (what === 'deuxmains' ? [36, 81] : lh ? [40, 60] : both ? [40, 81] : [60, 81]) : lh ? [40, 62] : both ? [40, 84] : [59, 84];
+    inputHost.append(screenKeyboard({ lo, hi, height: 96 }));
   };
   const start = async () => {
     if (running) return;
@@ -635,6 +640,7 @@ export function mountGlance(el, opts = {}) {
     stats = catStats(what);
     running = true;
     idle.hidden = true; results.hidden = true; stage.hidden = false; revBox.hidden = true;
+    phoneFocus(stage);
     buildInput();
     counter.textContent = 'Prêt…';
     offMidi = midi.on('noteon', ev => onNote(ev.note));

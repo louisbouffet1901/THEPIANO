@@ -13,7 +13,7 @@ import { keyboard } from './diagrams.js';
 import { lineChart } from './charts.js';
 import { logActivity, logAway } from './activity.js';
 import { recordRun, startSpan, saveSpan, SPAN_START, dailyMetrics, stageById, stageStatus, SPAN_GOAL } from './readpath.js';
-import { segSetting, secTxt, staffAbc, renderAbcInto, colorHeads, OK, BAD } from './lect-ui.js';
+import { segSetting, secTxt, staffAbc, renderAbcInto, colorHeads, screenKeyboard, phoneFocus, OK, BAD } from './lect-ui.js';
 
 const DURATION = 60;
 const dur = () => (typeof window !== 'undefined' && window.__photoDuration) || DURATION;
@@ -332,7 +332,7 @@ export function mountPhoto(el, opts = {}) {
     inputHost.innerHTML = '';
     if (mode === 'midi') return;
     const [lo, hi] = clef === 'bass' ? [36, 62] : [60, 84];
-    inputHost.append(h('div', { class: 'quiz-kbd' }, keyboard({ from: lo, to: hi, interactive: true, names: 'c', height: 96, onDown: (m, v) => midi.virtualOn(m, v), onUp: m => midi.virtualOff(m) })));
+    inputHost.append(screenKeyboard({ lo, hi, height: 96 }));
   };
   const start = async () => {
     if (running) return;
@@ -343,6 +343,7 @@ export function mountPhoto(el, opts = {}) {
     trials = [];
     running = true;
     idle.hidden = true; results.hidden = true; stage.hidden = false; revBox.hidden = true;
+    phoneFocus(stage);
     buildInput();
     counter.textContent = 'Prêt…';
     offMidi = midi.on('noteon', ev => onNote(ev.note));

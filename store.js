@@ -72,6 +72,56 @@ function migrate(s) {
   return s;
 }
 
+/*
+ * V13 : la progression commune entre appareils (sync.js). Chaque écriture est datée, au chemin près, jusqu'à trois
+ * niveaux (state._t : 'improv.p.mg1:mg' → date) : on compare à une copie (shadow) pour ne dater que ce qui a changé, et
+ * ce qui a été effacé ; une clé que cet appareil n'a jamais vue n'est pas touchée. Ce qui est propre à l'appareil ne se
+ * partage pas : les réglages (piano, son, décalages), l'interface, la dernière page, les nouveautés vues, le rappel de
+ * sauvegarde.
+ */
+export const LOCAL_ONLY = new Set(['settings', 'ui', 'backup', 'lastRoute', 'seenVersion', 'appVersion', 'version', '_t']);
+const DEPTH = 3;
+const isObj = v => v != null && typeof v === 'object' && !Array.isArray(v);
+const clone = v => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
+const getIn = (o, path) => path.split('.').reduce((x, k) => (x == null ? undefined : x[k]), o);
+function setIn(o, path, v) {
+  const ks = path.split('.');
+  for (let i = 0; i < ks.length - 1; i++) { if (!isObj(o[ks[i]])) o[ks[i]] = {}; o = o[ks[i]]; }
+  if (v === undefined) delete o[ks[ks.length - 1]]; else o[ks[ks.length - 1]] = v;
+}
+const tOf = st => (isObj(st._t) ? st._t : (st._t = {}));
+function stampPath(st, path, now) {
+  const t = tOf(st), pre = path + '.';
+  for (const k of Object.keys(t)) if (k.startsWith(pre)) delete t[k];
+  t[path] = now;
+}
+/** Date ce qui diffère entre a (avant) et b (après), au chemin `path`, jusqu'à DEPTH niveaux. */
+function diffStamp(st, a, b, path, now) {
+  const depth = path.split('.').length;
+  if (depth < DEPTH && isObj(a) && isObj(b)) {
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) diffStamp(st, a[k], b[k], `${path}.${k}`, now);
+    return;
+  }
+  if (depth < DEPTH && a === undefined && isObj(b) && Object.keys(b).length) {
+    for (const k of Object.keys(b)) diffStamp(st, undefined, b[k], `${path}.${k}`, now);
+    return;
+  }
+  if (JSON.stringify(a) !== JSON.stringify(b)) stampPath(st, path, now);
+}
+let shadow = {};
+function resetShadow(st) { shadow = {}; for (const k of Object.keys(st)) if (!LOCAL_ONLY.has(k)) shadow[k] = clone(st[k]); }
+/** Une écriture du store, datée (au plus trois niveaux : au-delà, l'enregistrement entier). */
+function stampWrite(st, path, now = Date.now()) {
+  if (LOCAL_ONLY.has(path.split('.')[0])) return;
+  const ks = path.split('.');
+  const p = ks.length > DEPTH ? ks.slice(0, DEPTH).join('.') : path;
+  if (ks.length >= DEPTH) stampPath(st, p, now);
+  else diffStamp(st, getIn(shadow, p), getIn(st, p), p, now);
+  setIn(shadow, p, clone(getIn(st, p)));
+}
+function stampAllIn(st, now = Date.now()) { st._t = {}; for (const k of Object.keys(st)) if (!LOCAL_ONLY.has(k)) st._t[k] = now; }
+function topJson(st) { const o = {}; for (const k of Object.keys(st || {})) if (!LOCAL_ONLY.has(k)) { try { o[k] = JSON.stringify(st[k]); } catch (e) { /* */ } } return o; }
+
 /* Copie d'avant la mise à jour : la progression brute, telle que l'ancienne version l'a laissée. (Déclarée avant le
    chargement des données, qui s'en sert.) */
 const SNAP = KEY + ':avant-maj';
@@ -100,6 +150,7 @@ export async function restoreSnapshot() {
   if (!s) return false;
   clearTimeout(saveTimer);
   localStorage.setItem(KEY, s.raw);
+  localStorage.setItem(KEY + ':tout-dater', '1'); // V13 : la copie rétablie l'emporte sur la progression commune
   return true;
 }
 
@@ -109,14 +160,26 @@ function load() {
     if (raw) {
       const parsed0 = JSON.parse(raw);
       if (parsed0.appVersion !== APP_VERSION) { snapshot(raw, parsed0); snapNeeded = true; }
+      // V13 : ce qu'une migration change est daté (les autres appareils le reprennent) : on compare avant et après
+      const migrating = (Number(parsed0.version) || 1) < DATA_VERSION;
+      const before = migrating ? clone(parsed0) : null;
       const parsed = migrate(parsed0);
       const st = merge(DEFAULTS(), parsed);
       st.appVersion = APP_VERSION;
+      if (migrating) {
+        const now = Date.now();
+        for (const k of Object.keys(before)) if (!LOCAL_ONLY.has(k) && isObj(before[k])) diffStamp(st, before[k], parsed[k], k, now);
+      }
+      // V13 : retour à la copie d'avant mise à jour : cette progression l'emporte sur celle des autres appareils
+      if (localStorage.getItem(KEY + ':tout-dater')) { localStorage.removeItem(KEY + ':tout-dater'); stampAllIn(st); snapNeeded = true; }
+      resetShadow(st);
       return st;
     }
   } catch (e) { /* stockage indisponible */ }
   if (mem) return mem;
-  return { ...DEFAULTS(), appVersion: APP_VERSION };
+  const st = { ...DEFAULTS(), appVersion: APP_VERSION };
+  resetShadow(st);
+  return st;
 }
 
 function merge(base, extra) {
@@ -155,6 +218,7 @@ export const store = {
       o = o[keys[i]];
     }
     o[keys[keys.length - 1]] = value;
+    stampWrite(state, path);
     persist();
     subs.forEach(fn => fn(path, value));
   },
@@ -169,6 +233,7 @@ export const store = {
   setDone(id, v = true) {
     if (v) state.done[id] = new Date().toISOString();
     else delete state.done[id];
+    stampWrite(state, 'done.' + id);
     persist();
     subs.forEach(fn => fn('done', id));
   },
@@ -178,12 +243,84 @@ export const store = {
     if (!parsed || typeof parsed !== 'object' || !parsed.done) throw new Error('Fichier non reconnu');
     state = merge(DEFAULTS(), migrate(parsed));
     state.appVersion = APP_VERSION;
+    stampAllIn(state); // V13 : la progression importée l'emporte sur celle des autres appareils
+    resetShadow(state);
     persist();
     subs.forEach(fn => fn('*'));
   },
   reset() {
     state = { ...DEFAULTS(), appVersion: APP_VERSION };
+    resetShadow(state);
     persist();
     subs.forEach(fn => fn('*'));
   },
 };
+
+/* ------------------------------------------------------------------ */
+/* V13 : fusion avec la progression d'un autre appareil (sync.js)       */
+/* ------------------------------------------------------------------ */
+const isLog = a => a.every(x => isObj(x) && typeof x.at === 'number');
+/** La date d'un chemin : la plus récente de ses écritures et de celles de ses parents (qui l'ont remplacé). */
+function stampOf(t, path) {
+  let best = 0, p = path;
+  while (p) { if (t[p] > best) best = t[p]; const i = p.lastIndexOf('.'); p = i < 0 ? '' : p.slice(0, i); }
+  return best;
+}
+/**
+ * Fusionne deux valeurs au chemin `path` : objets clé par clé ; journaux (tableaux d'entrées datées `at`) réunis ;
+ * sinon la plus récente (dates tl, tr) ; à égalité, `preferR`. Une clé présente d'un seul côté reste, sauf si l'autre
+ * côté a écrit ce chemin plus tard (effacée là-bas).
+ */
+function mergeVal(L, R, path, tl, tr, preferR) {
+  if (isObj(L) && isObj(R)) {
+    const out = {};
+    for (const k of new Set([...Object.keys(L), ...Object.keys(R)])) {
+      if (!path && LOCAL_ONLY.has(k)) { if (k in L) out[k] = L[k]; continue; }
+      const p = path ? path + '.' + k : k;
+      const inL = Object.prototype.hasOwnProperty.call(L, k), inR = Object.prototype.hasOwnProperty.call(R, k);
+      if (inL && inR) out[k] = mergeVal(L[k], R[k], p, tl, tr, preferR);
+      else if (inL) { if (!(stampOf(tr, p) > stampOf(tl, p))) out[k] = L[k]; }
+      else if (!(stampOf(tl, p) > stampOf(tr, p))) out[k] = R[k];
+    }
+    return out;
+  }
+  if (Array.isArray(L) && Array.isArray(R) && (L.length || R.length) && isLog(L) && isLog(R)) {
+    const seen = new Set(), all = [];
+    for (const x of [...L, ...R]) { const k = JSON.stringify(x); if (!seen.has(k)) { seen.add(k); all.push(x); } }
+    all.sort((a, b) => a.at - b.at);
+    return all.slice(-Math.max(200, L.length, R.length));
+  }
+  if (JSON.stringify(L) === JSON.stringify(R)) return L;
+  const sl = stampOf(tl, path), sr = stampOf(tr, path);
+  return sr > sl ? R : sl > sr ? L : preferR ? R : L;
+}
+/** Ce qui part vers les autres appareils : la progression, sans ce qui est propre à celui-ci, et ses dates. */
+export function syncPayload(device = null) {
+  const data = {};
+  for (const k of Object.keys(state)) if (!LOCAL_ONLY.has(k)) data[k] = state[k];
+  return { app: 'parcours-piano', v: DATA_VERSION, savedAt: Date.now(), device, data, t: state._t || {} };
+}
+/**
+ * La progression d'un autre appareil, fusionnée dans celle-ci. Renvoie 'changed' (la progression a changé ici),
+ * 'same', ou 'newer' (données d'une version plus récente de l'appli : rien n'est fusionné).
+ */
+export function mergeRemote(payload) {
+  if (!payload || !isObj(payload.data)) return 'same';
+  const v = Number(payload.v) || 1;
+  if (v > DATA_VERSION) return 'newer';
+  let data = JSON.parse(JSON.stringify(payload.data));
+  if (v < DATA_VERSION) { try { data = migrate({ settings: {}, ...data, version: v }); } catch (e) { return 'same'; } delete data.settings; }
+  const tl = state._t || {}, tr = isObj(payload.t) ? payload.t : {};
+  const localLast = Object.values(tl).reduce((m, x) => Math.max(m, Number(x) || 0), 0);
+  const merged = mergeVal(state, data, '', tl, tr, (Number(payload.savedAt) || 0) > localLast);
+  const t = { ...tl };
+  for (const [k, x] of Object.entries(tr)) if (!(t[k] >= x)) t[k] = x;
+  merged._t = t;
+  const before = JSON.stringify(topJson(state)), after = JSON.stringify(topJson(merged));
+  state = merged;
+  resetShadow(state);
+  persist();
+  if (before === after) return 'same';
+  subs.forEach(fn => fn('*', 'sync'));
+  return 'changed';
+}

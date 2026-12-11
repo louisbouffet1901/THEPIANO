@@ -2329,3 +2329,34 @@ a.or-entry { margin-top: 0; }
 .lr-note { text-align: center; margin: 8px 0 4px; }
 .lr-actions { justify-content: center; }
 .lr-wrong { margin: 6px 0 0; text-align: center; color: var(--err); }
+
+/* ================================================================== */
+/* V13 : la version téléphone                                          */
+/* ================================================================== */
+.app.phone #midiPill, .app.phone #metroPill { display: none; }
+[data-hub="rythme"] { --hc: #7a4a9e; --ht: #f1e8f8; }
+.phone-kbd { margin-top: 8px; }
+.phone-kbd .kbd-svg { touch-action: none; }
+.phone-kbd.two .kbd-svg + .kbd-svg { margin-top: 6px; }
+.kbd-rotate { margin: 4px 0 0; text-align: center; }
+@media (orientation: landscape) { .kbd-rotate { display: none; } }
+/* téléphone à l'horizontale : la place pour la partition et le clavier (la barre du bas passe dans le menu) */
+@media (orientation: landscape) and (max-height: 500px) {
+  .app.phone .tabbar { display: none; }
+  .app.phone .topbar { min-height: 44px; height: 44px; }
+  .app.phone .main { padding-bottom: 8px; }
+}
+.sync-card { display: block; margin-top: 14px; text-decoration: none; color: inherit; }
+.sync-card b { display: block; margin-bottom: 4px; }
+.sync-set .sync-steps { padding-left: 20px; margin: 6px 0 10px; }
+.sync-set .sync-steps li { margin-bottom: 6px; }
+.sync-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.sync-row input { flex: 1 1 220px; min-width: 0; font: inherit; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.sync-err { color: #b0291f; }
+.theo-drills { margin-bottom: 6px; }
+/* téléphone à l'horizontale : la partition moins haute, pour voir la partition et le clavier ensemble */
+@media (orientation: landscape) and (max-height: 500px) {
+  .app.phone .ns-stage svg:not(.kbd-svg) { max-height: 34vh; width: auto; max-width: 100%; display: block; margin: 0 auto; }
+  .app.phone .ns-stage .ns-top { margin-bottom: 4px; }
+}
+.app.phone .ns-stage { scroll-margin-top: 52px; }

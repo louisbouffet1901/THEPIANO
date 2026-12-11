@@ -16,6 +16,8 @@ import { ensureAbcjs, mountLazy } from './lazy.js';
 import { initUpdates, checkForUpdate, applyUpdate, hasUpdate, version } from './updates.js';
 import { exportProgress, importProgress, resetAll, needsBackupReminder, postponeReminder, lastBackupLabel, requestPersistence } from './backup.js';
 import { snapshotInfo, restoreSnapshot } from './store.js';
+import { isPhone, deviceMode, setDeviceMode, CAN_MIDI, IS_IOS, isStandalone } from './device.js';
+import * as Sync from './sync.js';
 
 const main = $('#main');
 const sidebar = $('#sidebar');
@@ -32,6 +34,7 @@ const NI = {
   quinze: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M12 13.5l3 2M10 2.5h4M18.5 6.5l1.5-1.5"/>',
   impro: '<path d="M12 3v12"/><path d="M12 15a3 3 0 1 1-3-3"/><path d="M15 6c2 1 3 3 3 5"/>',
   theorie: '<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/><circle cx="10" cy="14" r="2"/>',
+  rythme: '<path d="M9 3h6l4 18H5L9 3z"/><path d="M12 16l5-9"/><path d="M8 14h8"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
 };
 const ico = name => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${NI[name] || ''}</svg>`;
@@ -52,6 +55,7 @@ const routes = [
   [/^#\/technique$/, pageTechnique],
   [/^#\/technique\/([\w-]+)$/, pageTechFiche],
   [/^#\/lecture$/, pageLecture],
+  [/^#\/rythme$/, pageRythme],
   [/^#\/quinze$/, () => toolPage('Tes 15 minutes', 'Trois blocs de cinq minutes, quand tu veux : rythme à deux mains, accords, improvisation à deux mains.', () => import('./tool-quinze.js').then(m => el => m.mountQuinze(el)))],
   [/^#\/impro$/, pageImpro],
   [/^#\/impro\/([\w-]+)$/, pageImproLesson],
@@ -72,8 +76,11 @@ let navToken = 0;
 const stillHere = tok => tok === navToken;
 const showError = e => { console.error(e); main.innerHTML = `<div class="page"><h1>Erreur</h1><p>${esc(e.message || String(e))}</p></div>`; };
 
+// V13 : la version téléphone se limite à ce qui s'y travaille : lecture, rythme, théorie (et les réglages)
+const PHONE_OK = /^#?\/?$|^#\/(lecture|rythme|theorie|reglages)(\/|$)/;
 function router() {
   const hash = location.hash || '#/';
+  if (isPhone() && !PHONE_OK.test(hash)) { location.replace('#/'); return; }
   cleanup?.();
   cleanup = null;
   const tok = ++navToken;
@@ -114,12 +121,13 @@ const HUBS = {
   quinze: { href: '#/quinze', label: 'Tes 15 minutes', icon: 'quinze', tab: '15 min' },
   impro: { href: '#/impro', label: 'Improvisation', icon: 'impro', tab: 'Impro' },
   theorie: { href: '#/theorie', label: 'Théorie', icon: 'theorie', tab: 'Théorie' },
+  rythme: { href: '#/rythme', label: 'Rythme', icon: 'rythme', tab: 'Rythme' },
   reglages: { href: '#/reglages', label: 'Réglages', icon: 'gear' },
 };
 function hubOf(hash) {
   const h0 = hash || '#/';
   if (/^#?\/?$/.test(h0)) return 'home';
-  const rules = [[/^#\/(piece|interpretation|oreille)/, 'pieces'], [/^#\/technique/, 'technique'], [/^#\/lecture/, 'lecture'], [/^#\/quinze/, 'quinze'], [/^#\/impro/, 'impro'], [/^#\/theorie/, 'theorie'], [/^#\/(reglages|outils\/)/, 'reglages']];
+  const rules = [[/^#\/(piece|interpretation|oreille)/, 'pieces'], [/^#\/technique/, 'technique'], [/^#\/lecture/, 'lecture'], [/^#\/rythme/, 'rythme'], [/^#\/quinze/, 'quinze'], [/^#\/impro/, 'impro'], [/^#\/theorie/, 'theorie'], [/^#\/(reglages|outils\/)/, 'reglages']];
   for (const [re, k] of rules) if (re.test(h0)) return k;
   return null;
 }
@@ -129,7 +137,8 @@ function renderNav(hash) {
     const x = HUBS[k];
     return `<a class="nav-link${cur === k ? ' active' : ''}" href="${x.href}"${cur === k ? ' aria-current="page"' : ''}>${ico(x.icon)}<span>${esc(x.label)}</span></a>`;
   };
-  const order = ['home', 'pieces', 'technique', 'lecture', 'quinze', 'impro', 'theorie'];
+  // V13 : au téléphone, quatre entrées : accueil, lecture, rythme, théorie
+  const order = isPhone() ? ['home', 'lecture', 'rythme', 'theorie'] : ['home', 'pieces', 'technique', 'lecture', 'quinze', 'impro', 'theorie'];
   sidebar.innerHTML = `<div class="nav-section">${order.map(link).join('')}</div><div class="nav-section">${link('reglages')}</div>`;
   // barre du bas (téléphone, tablette en hauteur) : les sept pages ; les réglages sont dans le menu (en haut à gauche)
   const tabbar = $('#tabbar');
@@ -248,7 +257,12 @@ function tabs(key, list, onPick) {
 /* Accueil                                                             */
 /* ================================================================== */
 /** Nouveautés, par version ; l'accueil montre celles que tu n'as pas encore vues (trois au plus). */
+// V13 : au téléphone, seulement ce qui le concerne
+const NEWS_PHONE = {
+  '13.0': '<b>La version téléphone.</b> Sans piano : la lecture au clavier de l’écran (des touches à la taille du téléphone, plus grandes quand tu le tournes), le rythme tapé sur l’écran, et la théorie (une minute de réflexes, les accords de la tonalité, les douze fiches). Pour retrouver ta progression de la tablette : Réglages → Progression commune.',
+};
 const NEWS = {
+  '13.0': '<b>L’appli en deux.</b> Sur ton iPhone, l’appli se met d’elle-même en version téléphone : la lecture au clavier de l’écran, le rythme et la théorie, rien d’autre. Sur la tablette, rien ne change. <b>Progression commune :</b> dans Réglages, relie tes deux appareils à ton compte GitHub (une clé à coller une fois sur chacun) ; ce que tu fais sur l’un se retrouve sur l’autre.',
   '11.0': '<b>Une appli plus légère.</b> Quatre entrées : Lecture à vue, Tes 15 minutes, Improvisation, Théorie. Les leçons d’improvisation ont trois exercices au plus, la théorie tient en douze fiches, et l’accueil ne propose plus de séance. Le reste est retiré ; ta progression est gardée.',
   '11.1': '<b>Lecture à vue :</b> trois exercices de « Lire par formes » reviennent (chaînes, sauts, lire en avance), chacun avec « Ce qui compte », et une fiche courte « Conseils et méthode ». <b>Improvisation :</b> les mots des leçons sont expliqués, et une consigne « Avant de commencer » remplace les échauffements retirés.',
   '11.2': '<b>Tes pièces reviennent</b>, comme avec un prof : pour chaque pièce, ce qui compte, puis les passages difficiles et comment les travailler pas à pas, avec des repères et des doigtés sur la partition. Le Nocturne op. 55 a sa partition complète, annotée.',
@@ -260,23 +274,78 @@ const NEWS = {
   '12.0': '<b>L’improvisation, une main gauche à la fois.</b> Dix étapes, en do majeur puis en la mineur. Pendant une étape, ta main gauche ne change pas : elle commence seule, l’appli joue la mélodie, puis ta main droite s’ajoute, une difficulté à la fois. Le bloc C des 15 minutes suit ton étape. Les leçons du niveau 2 sont rangées dans « Plus tard ».',
 };
 const vnum = v => String(v || '0').split('.').reduce((a, x, i) => a + (+x || 0) / Math.pow(100, i), 0);
+/** Les nouveautés des versions pas encore vues, une fois (au téléphone : celles qui le concernent). */
+function appendNews(page) {
+  const seen = vnum(store.get('seenVersion'));
+  const src = isPhone() ? NEWS_PHONE : NEWS;
+  const fresh = Object.keys(src).filter(v => vnum(v) > seen && vnum(v) <= vnum(version.app)).slice(-3);
+  if (!fresh.length) return;
+  const ok = h('button', { class: 'btn sm', type: 'button' }, 'Compris');
+  const box = h('div', { class: 'callout tip news' }, h('div', { class: 'c-title', html: `${ICONS.bulb}${fresh.length > 1 ? 'Nouveautés' : `Nouveau dans la version ${esc(fresh[0])}`}` }),
+    h('div', { html: fresh.map(v => `<p class="mb-1">${fresh.length > 1 ? `<b>${esc(v)}.</b> ` : ''}${src[v]}</p>`).join('') }), ok);
+  ok.addEventListener('click', () => { store.set('seenVersion', version.app); box.remove(); });
+  page.append(box);
+}
+/** V13 : la progression commune, en une ligne (accueil, réglages). */
+function syncLine() {
+  const st = Sync.state();
+  if (!st.on) return 'Pas encore partagée avec ton autre appareil.';
+  if (st.busy) return 'Synchronisation…';
+  if (st.error) return st.error;
+  if (!st.last) return 'Reliée : première synchronisation en cours.';
+  const d = new Date(st.last), today = new Date().toDateString() === d.toDateString();
+  return `Partagée avec ton autre appareil · à jour ${today ? 'à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : 'le ' + d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}.`;
+}
+
+/* V13 : l'accueil du téléphone : ce qui s'y travaille, rien d'autre */
+function pagePhoneHome() {
+  const page = h('div', { class: 'page' });
+  const day = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  page.innerHTML = `<div class="page-head home-head"><p class="home-date">${esc(day.charAt(0).toUpperCase() + day.slice(1))}</p><h1>Bonjour Louis</h1><p class="lead">Sans piano : la lecture, le rythme, la théorie.</p></div>`;
+  main.append(page);
+  appendNews(page);
+  if (IS_IOS && !isStandalone()) {
+    page.append(h('div', { class: 'callout tip' }, h('div', { class: 'c-title', html: ICONS.bulb + 'Installe l’appli sur ton iPhone' }),
+      h('p', { class: 'mb-0' }, 'Dans Safari, touche le bouton Partager (le carré avec une flèche), puis « Sur l’écran d’accueil ». Elle s’ouvrira en plein écran, et gardera ta progression.')));
+  }
+  const tiles = h('div', { class: 'dom-grid home-tiles' });
+  page.append(tiles);
+  const tile = (k, sub) => {
+    const sm = h('small', {}, sub);
+    tiles.append(h('a', { class: 'dom-tile', href: HUBS[k].href, 'data-hub': k }, h('span', { class: 'hub-ico', 'data-hub': k, html: ico(HUBS[k].icon) }), h('span', { class: 'dom-main' }, h('b', {}, HUBS[k].label), sm)));
+    return sm;
+  };
+  tile('lecture', 'Au clavier de l’écran : coup d’œil, chaînes, sauts, lire en avance, extraits à une main');
+  const rl = (store.get('rhythm') || {}).level || 1;
+  tile('rythme', `Lire un rythme, le taper sur l’écran · niveau ${rl}`);
+  tile('theorie', 'Une minute de réflexes, les accords de la tonalité, douze fiches');
+  // la progression commune
+  const line = h('p', { class: 'small mb-0' }, syncLine());
+  const card = h('a', { class: 'card sync-card', href: '#/reglages' }, h('b', {}, 'Ta progression'), line);
+  page.append(card);
+  return Sync.onSync(() => { line.textContent = syncLine(); });
+}
+
+/* V13 : le rythme, lu puis tapé (sur l'écran au téléphone) */
+function pageRythme() {
+  const page = h('div', { class: 'page' });
+  page.innerHTML = crumbs([{ label: 'Accueil', href: '#/' }, { label: 'Rythme' }]) +
+    hubHead('rythme', isPhone() ? 'Lire un rythme, puis le taper sur l’écran, en rythme avec les clics : niveau par niveau, des noires aux doubles croches et aux triolets.' : 'Lire un rythme, puis le taper (sur le piano, l’écran ou la barre d’espace) : niveau par niveau.');
+  const host = h('div', { class: 'w' });
+  page.append(host);
+  main.append(page);
+  return mountLazy(host, () => import('./tool-rhythm.js').then(m => el => m.mountRhythmPage(el, { phone: isPhone() })));
+}
+
 function pageHome() {
+  if (isPhone()) return pagePhoneHome();
   const page = h('div', { class: 'page' });
   const day = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   page.innerHTML = `<div class="page-head home-head"><p class="home-date">${esc(day.charAt(0).toUpperCase() + day.slice(1))}</p><h1>Bonjour Louis</h1><p class="lead">Que veux-tu travailler ?</p></div>`;
   main.append(page);
   const offs = [];
-  // nouveautés des versions pas encore vues, une fois
-  const seen = vnum(store.get('seenVersion'));
-  const fresh = Object.keys(NEWS).filter(v => vnum(v) > seen && vnum(v) <= vnum(version.app)).slice(-3);
-  if (fresh.length) {
-    const ok = h('button', { class: 'btn sm', type: 'button' }, 'Compris');
-    const box = h('div', { class: 'callout tip news' }, h('div', { class: 'c-title', html: `${ICONS.bulb}${fresh.length > 1 ? 'Nouveautés' : `Nouveau dans la version ${esc(fresh[0])}`}` }),
-      h('div', { html: fresh.map(v => `<p class="mb-1">${fresh.length > 1 ? `<b>${esc(v)}.</b> ` : ''}${NEWS[v]}</p>`).join('') }), ok);
-    ok.addEventListener('click', () => { store.set('seenVersion', version.app); box.remove(); });
-    page.append(box);
-  }
-  if (needsBackupReminder()) {
+  appendNews(page);
+  if (needsBackupReminder() && !Sync.state().on) {
     const later = h('button', { class: 'btn ghost sm', type: 'button' }, 'Plus tard');
     const exp = h('button', { class: 'btn sm', type: 'button' }, 'Exporter maintenant');
     const box = h('div', { class: 'callout tip' }, h('div', { class: 'c-title', html: ICONS.bulb + 'Sauvegarde ta progression' }),
@@ -435,6 +504,14 @@ const CHAIN_LEVELS = [
   { id: 3, label: 'Dans une position' },
   { id: 4, label: 'En mouvement' },
 ];
+// V13 : au téléphone, le coup d'œil d'abord ; les extraits à une main seulement (au clavier de l'écran)
+const LECT_TABS_PHONE = [
+  { id: 'coup', label: 'Coup d’œil', sub: '1 minute' },
+  { id: 'chaines', label: 'Chaînes', sub: '2 minutes' },
+  { id: 'sauts', label: 'Sauts', sub: '2 minutes' },
+  { id: 'avance', label: 'Lire en avance', sub: '1 minute' },
+  { id: 'extrait', label: 'Un extrait', sub: 'à une main' },
+];
 const LECT_TABS = [
   { id: 'extrait', label: 'Un extrait', sub: 'lire en rythme' },
   { id: 'coup', label: 'Coup d’œil', sub: '1 minute' },
@@ -473,8 +550,10 @@ function segPick(key, list, def, onPick) {
 }
 function pageLecture() {
   const page = h('div', { class: 'page' });
+  const phone = isPhone();
   page.innerHTML = crumbs([{ label: 'Accueil', href: '#/' }, { label: 'Lecture à vue' }]) +
-    hubHead('lecture', 'De vrais extraits à lire en rythme, et quatre exercices courts : le coup d’œil, les chaînes, les sauts, lire en avance.');
+    hubHead('lecture', phone ? 'Au clavier de l’écran, comme au piano : tu lis, puis tu trouves les touches. Le coup d’œil, les chaînes, les sauts, lire en avance, et de vrais extraits à une main. Tourne le téléphone pour de plus grandes touches.'
+      : 'De vrais extraits à lire en rythme, et quatre exercices courts : le coup d’œil, les chaînes, les sauts, lire en avance.');
   page.append(h('details', { class: 'card more lect-method' }, h('summary', {}, 'Conseils et méthode'), h('div', { class: 'more-body', html: LECT_METHOD })));
   const host = h('div', { class: 'w lect-host' });
   let un = null, gen = 0;
@@ -493,7 +572,7 @@ function pageLecture() {
       const inner = h('div');
       if (which === 'extrait') {
         host.append(inner);
-        swap(m.mountSight(inner, { title: 'Un extrait nouveau', featurePick: true }));
+        swap(m.mountSight(inner, phone ? { title: 'Un extrait, à une main', featurePick: true, levels: ['1rh', '1lh'] } : { title: 'Un extrait nouveau', featurePick: true }));
       } else if (which === 'coup' || which === 'chaines') {
         let un2 = null;
         const put = v => {
@@ -516,7 +595,7 @@ function pageLecture() {
       frenchSpacing(host);
     } catch (e) { if (my === gen) showError(e); }
   };
-  const t = tabs('ui.lectTab', LECT_TABS, mount);
+  const t = tabs('ui.lectTab', phone ? LECT_TABS_PHONE : LECT_TABS, mount);
   page.append(t.bar, host);
   main.append(page);
   mount(t.current());
@@ -702,14 +781,45 @@ async function pageImproStage(st, Pc, tok) {
 /* ================================================================== */
 /* Théorie : douze fiches                                              */
 /* ================================================================== */
+const THEO_DRILLS = [{ id: 'reflexes', label: 'Réflexes' }, { id: 'accords', label: 'Accords de la tonalité' }];
+const KEY_TONIC = { C: 'do', G: 'sol', F: 'fa', D: 'ré', Bb: 'si♭' };
 function pageTheorie(id = null) {
   const page = h('div', { class: 'page' });
+  const phone = isPhone();
   page.innerHTML = crumbs([{ label: 'Accueil', href: '#/' }, { label: 'Théorie' }]) +
-    hubHead('theorie', 'L’essentiel en douze fiches. Lis une fiche, puis vérifie en deux minutes.');
+    hubHead('theorie', phone ? 'Pour qu’elle reste : une minute de réflexes (armures, degrés, cadences), les accords de la tonalité à lire et à trouver au clavier, et les douze fiches.' : 'L’essentiel en douze fiches. Lis une fiche, puis vérifie en deux minutes.');
+  const offs = [];
+  if (phone && !id) {
+    // V13 : se tester plutôt que relire (Karpicke, Butler et Roediger 2009) : les réflexes de « Tes 15 minutes », au téléphone
+    const drill = h('div', { class: 'w theo-drills' });
+    const inner = h('div');
+    let un2 = null, which = THEO_DRILLS.some(d => d.id === store.get('ui.theoDrill')) ? store.get('ui.theoDrill') : 'reflexes';
+    const put = async () => {
+      try { un2?.(); } catch (e) { /* */ }
+      un2 = null;
+      inner.replaceChildren(h('p', { class: 'w-loading' }, 'Chargement…'));
+      const [m, L] = await Promise.all([import('./tool-reflexes.js'), import('./lect-ui.js'), ensureAbcjs()]);
+      if (!page.isConnected) return;
+      inner.replaceChildren();
+      const k = L.seriesKey(keySet.get());
+      un2 = m.mountReflexes(inner, { mode: which, key: { tonic: KEY_TONIC[k] || 'do', mode: 'maj' }, cycleN: 1, maxAcc: 4 });
+      frenchSpacing(inner);
+    };
+    const pick = segPick('ui.theoDrill', THEO_DRILLS, which, v => { which = v; put(); });
+    let keySet = null;
+    import('./lect-ui.js').then(L => {
+      keySet = L.keySetting(() => put());
+      drill.append(pick.el, h('div', { class: 'lr-settings' }, keySet.el), inner);
+      put();
+    });
+    page.append(drill, h('h2', { class: 'section-title mt-3' }, 'Les fiches'));
+    offs.push(() => { try { un2?.(); } catch (e) { /* */ } });
+  }
   const host = h('div', { class: 'w' });
   page.append(host);
   main.append(page);
-  return mountLazy(host, () => import('./tool-fiches.js').then(m => el => m.mountFiches(el, { open: id })));
+  offs.push(mountLazy(host, () => import('./tool-fiches.js').then(m => el => m.mountFiches(el, { open: id }))));
+  return () => offs.forEach(f => { try { f?.(); } catch (e) { /* */ } });
 }
 
 /* ================================================================== */
@@ -785,7 +895,19 @@ function pageSettings() {
       midi.sensing ? 'Le piano envoie un signal de présence : une coupure est détectée en une seconde.' : 'Signal de présence du piano : non reçu (normal sur certains pianos ; la coupure est alors détectée à la reconnexion).'),
     diagStats, diagLog,
     h('div', { class: 'btn-row' }, unstick, h('a', { class: 'btn sm', href: '#/outils/clavier' }, 'Test du clavier')));
-  page.append(card('Piano (MIDI)', conn,
+  // V13 : la progression commune (en premier : c'est ce qu'on vient régler une fois par appareil)
+  page.append(syncCard(offs));
+  // V13 : la version de l'appli sur cet appareil
+  const modeSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Version de l’appli' });
+  const autoTxt = CAN_MIDI ? 'Automatique (ici : la version piano)' : 'Automatique (ici : la version téléphone)';
+  for (const [v, l] of [['auto', autoTxt], ['tel', 'Téléphone'], ['piano', 'Piano']]) {
+    const b = h('button', { type: 'button', class: deviceMode() === v ? 'on' : '' }, l);
+    b.addEventListener('click', () => { if (deviceMode() === v) return; setDeviceMode(v); location.hash = '#/'; location.reload(); });
+    modeSeg.append(b);
+  }
+  page.append(card('Cet appareil', modeSeg,
+    h('p', { class: 'small mt-1 mb-0' }, 'Version téléphone : seulement ce qui se travaille sans piano (la lecture au clavier de l’écran, le rythme, la théorie). Version piano : toute l’appli, avec le piano relié en MIDI. Sur iPhone, aucun navigateur ne relie un piano en MIDI : la version téléphone s’y met d’elle-même.')));
+  if (!isPhone()) page.append(card('Piano (MIDI)', conn,
     h('div', { class: 'grid cols-2' },
       h('label', { class: 'field' }, 'Entrée MIDI', inSel),
       h('label', { class: 'field' }, 'Sortie MIDI', outSel),
@@ -839,7 +961,12 @@ function pageSettings() {
     catch (e) { toast('Fichier non reconnu', 'err'); }
   });
   const reset = h('button', { class: 'btn ghost', type: 'button' }, 'Tout effacer');
-  reset.addEventListener('click', async () => { if (confirm('Effacer toute la progression, les réglages, les prises et les partitions importées ?')) { await resetAll(); router(); } });
+  reset.addEventListener('click', async () => {
+    const on = Sync.state().on;
+    if (!confirm('Effacer toute la progression, les réglages, les prises et les partitions importées ?' + (on ? ' Cet appareil sera aussi délié de la progression commune ; la copie sur GitHub et ton autre appareil ne changent pas.' : ''))) return;
+    if (on) Sync.disconnect();
+    await resetAll(); router();
+  });
   // la copie gardée avant la dernière mise à jour
   const snapBox = h('div', { class: 'snap-box' });
   snapshotInfo().then(sn => {
@@ -852,7 +979,7 @@ function pageSettings() {
     });
     snapBox.append(h('p', { class: 'small mt-2 mb-1' }, `Avant chaque mise à jour, l’appli garde une copie de ta progression. Dernière copie : le ${when}${sn.from ? `, en version ${sn.from}` : ''}, avant la version ${sn.to}.`), h('div', { class: 'btn-row' }, back));
   }).catch(() => {});
-  page.append(card('Progression', h('p', { class: 'small' }, 'Ta progression est enregistrée sur cette tablette, dans le navigateur. Exporte-la de temps en temps : vider les données de Chrome l’effacerait.'), h('div', { class: 'btn-row' }, exp, impBtn, imp, reset), backupInfo, snapBox));
+  page.append(card('Sauvegarde', h('p', { class: 'small' }, `Ta progression est enregistrée sur ${isPhone() ? 'ce téléphone' : 'cette tablette'}, dans le navigateur. Exporte-la de temps en temps${Sync.state().on ? ' (la progression commune en garde aussi une copie sur GitHub)' : ' : vider les données du navigateur l’effacerait'}.`), h('div', { class: 'btn-row' }, exp, impBtn, imp, reset), backupInfo, snapBox));
 
   // Version et mises à jour
   const verInfo = h('p', { class: 'small mt-0' }, `Version ${version.app} · ${version.build} · construite le ${new Date(version.built + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}`);
@@ -866,7 +993,7 @@ function pageSettings() {
     if (r === 'available') verBtn.textContent = 'Installer la nouvelle version';
   });
   page.append(card('Version', verInfo, h('div', { class: 'row' }, verBtn, verStatus),
-    h('p', { class: 'small muted mt-1 mb-0' }, 'La version complète précédente (10.2 : pièces, technique, oreille, séance…) est gardée dans l’historique du site ; elle peut revenir sur demande.')));
+    isPhone() ? null : h('p', { class: 'small muted mt-1 mb-0' }, 'La version complète précédente (10.2 : pièces, technique, oreille, séance…) est gardée dans l’historique du site ; elle peut revenir sur demande.')));
 
   page.append(card('Sources et licences', h('div', {
     class: 'small', html: `<p>Piano : <b>Salamander Grand Piano V3</b> d’Alexander Holm (CC BY 3.0), trois couches de nuance, accord retouché par Markus Fiedler, d’après la version SFZ de sfzinstruments. Partitions : <b>abcjs</b> (MIT). Polices : <b>Inter</b>, <b>Literata</b> et <b>Noto Music</b> pour les signes ♩ ♭ ♯ ♮ (SIL OFL).</p>
@@ -875,6 +1002,51 @@ function pageSettings() {
   }), sightSources()));
   main.append(page);
   return () => offs.forEach(f => { try { f(); } catch (e) { /* */ } });
+}
+
+/**
+ * V13 : la progression commune. Pas relié : comment faire (une clé GitHub à coller, une fois par appareil). Relié :
+ * l'état, « Synchroniser maintenant », « Délier cet appareil ».
+ */
+function syncCard(offs) {
+  const box = h('div', { class: 'card sync-set', id: 'partage', style: { marginBottom: '14px' } });
+  const render = () => {
+    const st = Sync.state();
+    box.replaceChildren(h('h3', {}, 'Progression commune'));
+    if (!st.on) {
+      const inp = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: 'ghp_…', 'aria-label': 'Clé d’accès GitHub' });
+      const go = h('button', { class: 'btn primary', type: 'button' }, 'Relier cet appareil');
+      const msg = h('p', { class: 'small mb-0' });
+      go.addEventListener('click', async () => {
+        go.disabled = true; msg.textContent = 'Vérification de la clé…';
+        try {
+          const r = await Sync.connect(inp.value);
+          toast(r === 'changed' ? 'Relié : ta progression de l’autre appareil est arrivée' : 'Relié : ta progression est partagée', 'ok');
+          render();
+        } catch (e) { msg.textContent = e.message || String(e); go.disabled = false; }
+      });
+      box.append(
+        IS_IOS && !isStandalone() ? h('p', { class: 'small callout tip' }, 'Sur iPhone, installe d’abord l’appli sur l’écran d’accueil (Partager → « Sur l’écran d’accueil »), puis relie-la depuis l’appli installée : Safari et l’appli installée ne partagent pas leurs données.') : null,
+        h('p', { class: 'small' }, 'La même progression sur ton iPhone et ta tablette. Elle passe par un fichier secret de ton compte GitHub (un gist : il n’apparaît pas sur ton profil). Il faut une clé d’accès, une fois par appareil :'),
+        h('ol', { class: 'small sync-steps' },
+          h('li', {}, h('a', { href: Sync.TOKEN_URL, target: '_blank', rel: 'noopener' }, 'Ouvre GitHub'), ' (connecté à ton compte) : la clé est déjà préparée, avec le seul droit « gist ». Choisis une expiration (« No expiration », ou un an), puis « Generate token ».'),
+          h('li', {}, 'Copie la clé (elle commence par « ghp_ ») et colle-la ici :')),
+        h('div', { class: 'sync-row' }, inp, go), msg,
+        h('p', { class: 'small muted mt-1 mb-0' }, 'Sur l’autre appareil, refais la même chose (une autre clé, ou la même) : les deux retrouvent le même fichier. La clé reste sur l’appareil ; les réglages propres à chacun (piano, son, affichage) ne sont pas partagés.'));
+      return;
+    }
+    const now = h('button', { class: 'btn sm', type: 'button' }, 'Synchroniser maintenant');
+    now.addEventListener('click', async () => { now.disabled = true; const r = await Sync.syncNow(); now.disabled = false; if (r === 'changed') toast('Progression mise à jour depuis ton autre appareil', 'ok'); render(); });
+    const off = h('button', { class: 'btn sm ghost', type: 'button' }, 'Délier cet appareil');
+    off.addEventListener('click', () => { if (confirm('Délier cet appareil ? Ta progression reste ici et sur GitHub ; elle ne sera plus partagée avec ton autre appareil.')) { Sync.disconnect(); render(); } });
+    box.append(h('p', { class: 'small' }, `Reliée au compte GitHub ${st.login ? '« ' + st.login + ' »' : ''}.`),
+      h('p', { class: 'small' + (st.error ? ' sync-err' : '') }, syncLine()),
+      h('div', { class: 'btn-row' }, now, off),
+      h('p', { class: 'small muted mt-1 mb-0' }, 'Elle se synchronise seule : à l’ouverture, quand tu reviens sur l’appli, une vingtaine de secondes après un exercice, et quand tu la quittes.'));
+  };
+  render();
+  offs.push(Sync.onSync(() => { if (box.isConnected && !box.querySelector('input:focus')) render(); }));
+  return box;
 }
 
 /** Sources des extraits de lecture à vue (attribution des éditions Mutopia), chargées à l'ouverture. */
@@ -903,8 +1075,17 @@ window.addEventListener('hashchange', router);
 // Appli mise en arrière-plan (écran éteint, autre appli) : on arrête proprement la lecture en cours.
 document.addEventListener('visibilitychange', () => { if (document.hidden) audio.stopCurrent(); });
 function boot() {
+  app.classList.toggle('phone', isPhone());
   renderMidi(midi.status, midi.deviceName);
-  midi.autoInit();
+  if (!isPhone()) midi.autoInit();
+  // V13 : la progression commune ; au retour d'une synchro qui a changé quelque chose, l'accueil et les réglages se redessinent
+  Sync.startSync();
+  Sync.onSync((st, ev) => {
+    if (ev !== 'changed') return;
+    const hsh = location.hash || '#/';
+    if (/^#?\/?$|^#\/(reglages|theorie)$/.test(hsh)) router();
+    else toast('Progression mise à jour depuis ton autre appareil', 'ok');
+  });
   const last = store.get('lastRoute');
   if (!location.hash && last && last !== '#/') location.hash = last;
   else router();

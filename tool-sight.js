@@ -5,6 +5,8 @@ import { Score, Player, Follower, TempoReader } from './score.js';
 import { midi } from './midi.js';
 import { store } from './store.js';
 import { keyboard } from './diagrams.js';
+import { screenKeyboard } from './lect-ui.js';
+import { isPhone } from './device.js';
 import { parseNote, noteName, midiOf, triadOn } from './theory.js';
 
 /* ------------------------------------------------------------------ */
@@ -425,6 +427,7 @@ export function mountSight(el, cfg = {}) {
     if (cfg.featurePick && cfg.feature && !filter.ids) status.textContent += ` (Pas d’extrait choisi pour ses ${cfg.feature} à ce niveau : tous les extraits.)`;
     renderInfo();
     renderHistory();
+    if (isPhone() && midi.status !== 'ready') { if (!vk) kbBtn.click(); else vk.querySelector('.quiz-kbd')?.fit?.(...vkRange()); }
   }
 
   function markSeen() {
@@ -627,11 +630,17 @@ export function mountSight(el, cfg = {}) {
     player.set({ qpm: bpm * score.beatQ, hands: 'both' });
     await player.play();
   });
+  // V13 : au téléphone, le clavier à la taille de l'écran, sur les notes de l'extrait (affiché d'office)
+  const vkRange = () => {
+    const ps = (score?.events || []).map(e => e.pitch);
+    return ps.length ? [Math.min(...ps), Math.max(...ps)] : LEVELS[lv].hand === 'lh' ? [36, 60] : [60, 84];
+  };
   kbBtn.addEventListener('click', () => {
     if (vk) { vk.remove(); vk = null; kbBtn.classList.remove('on'); return; }
     const hand = LEVELS[lv].hand;
     vk = h('div', { class: 'vkbd' });
-    vk.append(keyboard({ from: hand === 'rh' ? 55 : 36, to: hand === 'lh' ? 67 : 84, interactive: true, names: 'c', height: 110, onDown: (m, v) => midi.virtualOn(m, v), onUp: m => midi.virtualOff(m) }));
+    if (isPhone()) { const [a, b] = vkRange(); vk.append(screenKeyboard({ lo: a, hi: b })); }
+    else vk.append(keyboard({ from: hand === 'rh' ? 55 : 36, to: hand === 'lh' ? 67 : 84, interactive: true, names: 'c', height: 110, onDown: (m, v) => midi.virtualOn(m, v), onUp: m => midi.virtualOff(m) }));
     body.append(vk);
     kbBtn.classList.add('on');
   });

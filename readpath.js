@@ -5,6 +5,7 @@
 // Ce module garde l'état (étapes, critères, séance du jour, bilans) ; il ne touche pas au DOM. L'interface est dans
 // tool-readpath.js, les exercices dans tool-glance.js (coup d'œil) et tool-photo.js (photo).
 import { store } from './store.js';
+import { isPhone } from './device.js';
 import { dayKey } from './activity.js';
 
 export const ST = 'lireformes';
@@ -218,7 +219,8 @@ export const SPAN_START = 4;
 export const startSpan = () => { const n = read().span; return Number.isFinite(n) ? Math.max(3, Math.min(14, Math.round(n))) : SPAN_START; };
 export const saveSpan = n => save({ span: n });
 /** Mode de réponse retenu quand le piano n'est pas branché : 'buttons' ou 'screen'. */
-export const answerMode = () => read().input || 'buttons';
+// V13 : au téléphone, le clavier à l'écran d'office (trouver les touches, comme au piano)
+export const answerMode = () => read().input || (isPhone() ? 'screen' : 'buttons');
 export const setAnswerMode = m => save({ input: m });
 
 /* ------------------------------------------------------------------ */

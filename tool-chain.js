@@ -16,7 +16,7 @@ import { lineChart } from './charts.js';
 import { Score, TempoReader } from './score.js';
 import { logActivity, logAway } from './activity.js';
 import { recordRun, stageById, stageStatus, dailyMetrics } from './readpath.js';
-import { segSetting, keySetting, seriesKey, KEY_NAMES, staffAbc, renderAbcInto, OK, BAD } from './lect-ui.js';
+import { segSetting, keySetting, seriesKey, KEY_NAMES, staffAbc, renderAbcInto, screenKeyboard, phoneFocus, OK, BAD } from './lect-ui.js';
 
 /* ------------------------------------------------------------------ */
 /* Tonalités et notes (degrés diatoniques : do4 = 28, comme ailleurs)   */
@@ -358,6 +358,7 @@ export function mountTempoDrill(el, opts = {}) {
     if (idx >= C.n) { askLooks(); return; }
     const it = C.gen(Math.random, idx, sKey);
     curIt = it;
+    if (kbd && it.midis?.length) { const ns = it.midis.flat(); kbd.fit(Math.min(...ns), Math.max(...ns)); }
     scoreHost.innerHTML = '';
     hint.textContent = it.hint;
     score = new Score(scoreHost, it.abc, { staffwidth: 420 });
@@ -445,10 +446,12 @@ export function mountTempoDrill(el, opts = {}) {
       h('p', { class: 'small muted' }, 'L’appli ne voit pas tes yeux. Réponds franchement : c’est ce qui doit baisser.'));
     ask.hidden = false;
   };
+  let kbd = null;
   const buildInput = () => {
-    inputHost.innerHTML = '';
+    inputHost.innerHTML = ''; kbd = null;
     if (mode === 'midi') return;
-    inputHost.append(h('div', { class: 'quiz-kbd' }, keyboard({ from: 36, to: 84, interactive: true, names: 'c', height: 90, onDown: (m, v) => midi.virtualOn(m, v), onUp: m => midi.virtualOff(m) })));
+    kbd = screenKeyboard({ lo: 36, hi: 84, height: 90 }); // V13 : au téléphone, la plage suit chaque chaîne
+    inputHost.append(kbd);
   };
   const start = async () => {
     if (running) return;
@@ -461,6 +464,7 @@ export function mountTempoDrill(el, opts = {}) {
     t0 = performance.now();
     idle.hidden = true; results.hidden = true; ask.hidden = true; stage.hidden = false;
     buildInput();
+    phoneFocus(stage);
     nextItem();
   };
   const stop = () => {

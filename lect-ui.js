@@ -7,6 +7,8 @@
 import { h, noteNameFr } from './util.js';
 import { store } from './store.js';
 import { keyboard } from './diagrams.js';
+import { midi } from './midi.js';
+import { isPhone } from './device.js';
 
 /* ------------------------------------------------------------------ */
 /* Réglages                                                             */
@@ -173,3 +175,70 @@ export function compareKeyboard(expected, played, { flats = false, pcs = false }
 }
 /** Un nom de note avec son octave (do central = do3), en dièses ou en bémols. */
 export const noteFr = (m, flats = false) => noteNameFr(m, { flats });
+
+/*
+ * V13 : le clavier à l'écran, à la taille du téléphone. Au piano (tablette), la plage demandée, comme avant. Sur le
+ * téléphone, la plage suit les notes de l'exercice (fit) : les notes utiles, plus une touche de chaque côté, complétées
+ * autour jusqu'à des touches d'environ 44 px (8 ou 9 touches blanches en hauteur, une vingtaine en largeur) ; des
+ * touches hautes ; reconstruit quand l'écran tourne. Notes sur deux portées très écartées (plus de deux octaves) : deux
+ * claviers l'un sur l'autre (clé de sol en haut, clé de fa en bas). Touches de moins de 30 px : « Tourne le téléphone ».
+ * Multi-touche (accords) : diagrams.js.
+ */
+const blackPc = p => p === 1 || p === 3 || p === 6 || p === 8 || p === 10;
+const pcOf = m => ((m % 12) + 12) % 12;
+const whitesIn = (a, b) => { let n = 0; for (let m = a; m <= b; m++) if (!blackPc(pcOf(m))) n++; return n; };
+/** La plage visible d'un clavier de téléphone large de `width` px, pour les notes lo…hi. */
+export function phoneRange(lo, hi, width = 360) {
+  let a = Math.max(21, Math.min(lo, hi) - 1), b = Math.min(108, Math.max(lo, hi) + 1);
+  while (blackPc(pcOf(a)) && a > 21) a--;
+  while (blackPc(pcOf(b)) && b < 108) b++;
+  const target = Math.max(8, Math.floor(width / 44));
+  let side = 0;
+  while (whitesIn(a, b) < target && (a > 21 || b < 108)) {
+    if (side++ % 2 === 0 && a > 21) { a--; while (blackPc(pcOf(a)) && a > 21) a--; } else if (b < 108) { b++; while (blackPc(pcOf(b)) && b < 108) b++; }
+  }
+  return [a, b];
+}
+export function screenKeyboard({ lo = 48, hi = 72, height = 96 } = {}) {
+  const wrap = h('div', { class: 'quiz-kbd' });
+  const opts = (from, to) => ({ from, to, interactive: true, names: 'c', onDown: (m, v) => midi.virtualOn(m, v), onUp: m => midi.virtualOff(m) });
+  let need = [lo, hi];
+  const phone = isPhone();
+  const release = () => wrap.querySelectorAll('.press').forEach(k => midi.virtualOff(+k.dataset.m));
+  const one = (l, hgh, w, share) => {
+    const [a, b] = phoneRange(l, hgh, w);
+    const keyPx = w / whitesIn(a, b);
+    const px = Math.max(share < 1 ? 84 : 110, Math.min(window.innerHeight * 0.4 * share, 190 * share, keyPx * 4.4)); // hauteur à l'écran
+    return { svg: keyboard({ ...opts(a, b), height: Math.round(px * 24 / keyPx) }), keyPx, range: `${a}-${b}` };
+  };
+  const build = () => {
+    release();
+    if (!phone) { wrap.replaceChildren(keyboard({ ...opts(need[0], need[1]), height })); return; }
+    const w = Math.max(240, Math.min(wrap.clientWidth || (window.innerWidth - 28), 1100));
+    const [l, hgh] = need;
+    const parts = hgh - l > 26 && l < 60 && hgh >= 60
+      ? [one(Math.max(60, l), hgh, w, 0.62), one(l, Math.min(59, hgh), w, 0.62)] // deux claviers : clé de sol en haut
+      : [one(l, hgh, w, 1)];
+    wrap.replaceChildren(...parts.map(p => p.svg));
+    wrap.dataset.range = parts.map(p => p.range).join(' ');
+    wrap.classList.toggle('two', parts.length > 1);
+    if (Math.min(...parts.map(p => p.keyPx)) < 30) wrap.append(h('p', { class: 'small muted kbd-rotate' }, 'Tourne le téléphone : les touches seront plus grandes.'));
+  };
+  if (phone) wrap.classList.add('phone-kbd');
+  build();
+  /** Les notes de l'exercice suivant (téléphone : la plage visible les suit). */
+  wrap.fit = (l, hgh) => { if (!phone || (l === need[0] && hgh === need[1])) return; need = [l, hgh]; build(); };
+  if (phone) {
+    let t = null;
+    const onResize = () => { clearTimeout(t); t = setTimeout(() => { if (wrap.isConnected) build(); else window.removeEventListener('resize', onResize); }, 150); };
+    window.addEventListener('resize', onResize);
+    requestAnimationFrame(() => { if (wrap.isConnected && wrap.clientWidth) build(); }); // la vraie largeur, une fois en place
+  }
+  return wrap;
+}
+
+/** V13 : au téléphone, l'exercice qui commence vient en haut de l'écran (partition et clavier ensemble). */
+export function phoneFocus(el) {
+  if (!isPhone() || !el) return;
+  requestAnimationFrame(() => { try { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { /* */ } });
+}

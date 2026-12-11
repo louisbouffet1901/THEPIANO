@@ -12,6 +12,8 @@ import { store } from './store.js';
 import { audio } from './audio.js';
 import { midi } from './midi.js';
 import { keyboard } from './diagrams.js';
+import { screenKeyboard } from './lect-ui.js';
+import { isPhone } from './device.js';
 import { ensureAbcjs } from './lazy.js';
 import { parseNote, noteName, midiOf, triadOn, keySignature, relative, keyName, scale } from './theory.js';
 
@@ -389,8 +391,9 @@ export function mountReflexes(el, { mode = 'reflexes', key, cycleN = 1, maxAcc =
   const buildInput = () => {
     inputHost.innerHTML = '';
     if (midi.status === 'ready') return;
-    const [lo, hi] = isChords ? [40, 84] : [48, 77];
-    inputHost.append(h('div', { class: 'quiz-kbd' }, keyboard({ from: lo, to: hi, interactive: true, names: 'c', height: 96, onDown: (m, v) => midi.virtualOn(m, v), onUp: m => midi.virtualOff(m) })));
+    // V13 : au téléphone, le clavier à la taille de l'écran (deux claviers pour les accords à deux portées)
+    const [lo, hi] = isChords ? [40, 84] : isPhone() ? [53, 72] : [48, 77];
+    inputHost.append(screenKeyboard({ lo, hi, height: 96 }));
   };
   const start = async () => {
     if (running) return;
